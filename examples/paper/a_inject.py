@@ -92,54 +92,93 @@ def _masses(rng):
     return float(q * m2), float(m2)
 
 
-def cmd_plan(out: Path, seed: int):
-    from raven_kn.targeted.search import injection_optimal_snr, read_injections
-    sites = json.loads((out / "sites.json").read_text())
-    rng = np.random.default_rng(seed)
+def _site_psds(fetch, gps: float, psd_s: float = 256.0) -> dict:
+    """Noise spectrum of each detector before the injection time (as
+    :func:`raven_kn.targeted.search.injection_optimal_snr`), read once per site."""
+    import pycbc.psd
+    out = {}
+    for ifo in IFOS:
+        ts = fetch(ifo, gps - 16 - psd_s, gps - 16)
+        fs = 1.0 / float(ts.delta_t)
+        out[ifo] = (pycbc.psd.welch(ts, seg_len=int(16 * fs), seg_stride=int(8 * fs), avg_method="median"),
+                    float(ts.delta_t))
+    return out
+
+
+def _snr(inj: dict, psds: dict, f_low: float = 30.0) -> dict:
+    """Optimal SNR of an injection in each detector and in the network."""
+    import pycbc.psd
+    from pycbc.filter import sigma
+    from raven_kn.targeted.search import _injection_strain, read_injections
+    inj, cache, out = read_injections(inj)[0], {}, {}
+    for ifo, (psd, dt) in psds.items():
+        sig = _injection_strain(inj, ifo, dt, cache)
+        h = sig[len(sig) % 2:].to_frequencyseries()
+        p = pycbc.psd.interpolate(psd, h.delta_f)
+        p.resize(len(h))
+        out[ifo] = float(sigma(h, psd=p, low_frequency_cutoff=f_low, high_frequency_cutoff=0.45 / dt))
+    out["network"] = float(np.sqrt(sum(v ** 2 for v in out.values())))
+    return out
+
+
+def plan_site(args):
+    """Requests, injections and jobs of one site (its own random stream, so
+    the sites can be planned in any order and in parallel)."""
+    out, site, k, seed = args
+    rng = np.random.default_rng([seed, k])
     v = math.radians(VIEW_MAX_DEG)
     jobs, plan = [], []
-    for site in sites:
-        d = out / site["id"]
-        d.mkdir(exist_ok=True)
-        fetch = _fetcher(out, site)
-        base = {"gps": site["gps"], "ra_deg": site["ra_deg"], "dec_deg": site["dec_deg"]}
-        ref = read_injections({**base, "mass1": 1.4, "mass2": 1.4, "distance_mpc": 100.0})[0]
-        snr100 = injection_optimal_snr(ref, fetch, IFOS)                 # face-on, 100 Mpc
-        edges = np.geomspace(100 * snr100["network"] / SNR_RANGE[1], 100 * snr100["network"] / SNR_RANGE[0],
-                             N_BINS + 1)
-        for b in range(N_BINS):                                         # the request of the bin: its EM priors
-            (d / f"req_b{b}.json").write_text(json.dumps({
-                "optical": f"{site['id']}_b{b}", "ra_deg": site["ra_deg"], "dec_deg": site["dec_deg"],
-                "gps_start": site["gps"] - 5.0, "gps_end": site["gps"] + 1.0, "mchirp_range": MCHIRP_RANGE,
-                "priors": {"luminosity_distance_mpc": [float(edges[b]), float(edges[b + 1])],
-                           "viewing_angle_deg": [0.0, VIEW_MAX_DEG],
-                           "inclination_ranges_rad": [[0.0, v], [math.pi - v, math.pi]]}}, indent=1))
-            jobs.append((site["id"], "bg", "distance", b, "-"))
-        jobs += [(site["id"], "bg", "free", 0, "-"), (site["id"], "bg", "circular", 0, "-")]
-        injs = []
-        for b in range(N_BINS):
-            for _ in range(PER_BIN):
-                c = rng.uniform(math.cos(v), 1.0) * rng.choice([-1, 1])
-                injs.append((b, False, float(np.exp(rng.uniform(np.log(edges[b]), np.log(edges[b + 1])))),
-                             float(math.acos(c))))
-        for _ in range(N_CONTROL):                                      # outside the prior: nearly edge-on
-            injs.append((int(rng.integers(0, N_BINS)), True, None, float(math.acos(rng.uniform(0.0, 0.5)
-                                                                                    * rng.choice([-1, 1])))))
-        for k, (b, control, dist, incl) in enumerate(injs):
-            m1, m2 = _masses(rng)
-            inj = {**base, "mass1": m1, "mass2": m2, "distance_mpc": dist or 100.0, "inclination": incl,
-                   "polarization": float(rng.uniform(0, math.pi)), "coa_phase": float(rng.uniform(0, 2 * math.pi))}
-            if control:                                                  # close enough to be seen: SNR 8 to 14
-                s = injection_optimal_snr(read_injections(inj)[0], fetch, IFOS)["network"]
-                inj["distance_mpc"] = float(100.0 * s / rng.uniform(8.0, 14.0))
-            inj["optimal_snr"] = injection_optimal_snr(read_injections(inj)[0], fetch, IFOS)
-            name = f"i{k:02d}"
-            (d / f"{name}.json").write_text(json.dumps(inj, indent=1))
-            plan.append({"site": site["id"], "injection": name, "bin": b, "control": control, **inj})
-            for cfg in ("free", "circular") + (() if control else ("distance",)):
-                jobs.append((site["id"], "inj", cfg, b, name))
-        print(site["id"], f"face-on SNR at 100 Mpc {snr100['network']:.1f}; distance bins",
-              np.round(edges).astype(int).tolist(), flush=True)
+    d = out / site["id"]
+    d.mkdir(exist_ok=True)
+    psds = _site_psds(_fetcher(out, site), site["gps"])
+    base = {"gps": site["gps"], "ra_deg": site["ra_deg"], "dec_deg": site["dec_deg"]}
+    snr100 = _snr({**base, "mass1": 1.4, "mass2": 1.4, "distance_mpc": 100.0}, psds)     # face-on, 100 Mpc
+    edges = np.geomspace(100 * snr100["network"] / SNR_RANGE[1], 100 * snr100["network"] / SNR_RANGE[0],
+                         N_BINS + 1)
+    for b in range(N_BINS):                                             # the request of the bin: its EM priors
+        (d / f"req_b{b}.json").write_text(json.dumps({
+            "optical": f"{site['id']}_b{b}", "ra_deg": site["ra_deg"], "dec_deg": site["dec_deg"],
+            "gps_start": site["gps"] - 5.0, "gps_end": site["gps"] + 1.0, "mchirp_range": MCHIRP_RANGE,
+            "priors": {"luminosity_distance_mpc": [float(edges[b]), float(edges[b + 1])],
+                       "viewing_angle_deg": [0.0, VIEW_MAX_DEG],
+                       "inclination_ranges_rad": [[0.0, v], [math.pi - v, math.pi]]}}, indent=1))
+        jobs.append((site["id"], "bg", "distance", b, "-"))
+    jobs += [(site["id"], "bg", "free", 0, "-"), (site["id"], "bg", "circular", 0, "-")]
+    injs = []
+    for b in range(N_BINS):
+        for _ in range(PER_BIN):
+            c = rng.uniform(math.cos(v), 1.0) * rng.choice([-1, 1])
+            injs.append((b, False, float(np.exp(rng.uniform(np.log(edges[b]), np.log(edges[b + 1])))),
+                         float(math.acos(c))))
+    for _ in range(N_CONTROL):                                          # outside the prior: nearly edge-on
+        injs.append((int(rng.integers(0, N_BINS)), True, None,
+                     float(math.acos(rng.uniform(0.0, 0.5) * rng.choice([-1, 1])))))
+    for n, (b, control, dist, incl) in enumerate(injs):
+        m1, m2 = _masses(rng)
+        inj = {**base, "mass1": m1, "mass2": m2, "distance_mpc": dist or 100.0, "inclination": incl,
+               "polarization": float(rng.uniform(0, math.pi)), "coa_phase": float(rng.uniform(0, 2 * math.pi))}
+        if control:                                                      # close enough to be seen: SNR 8 to 14
+            inj["distance_mpc"] = float(100.0 * _snr(inj, psds)["network"] / rng.uniform(8.0, 14.0))
+        inj["optimal_snr"] = _snr(inj, psds)
+        name = f"i{n:02d}"
+        (d / f"{name}.json").write_text(json.dumps(inj, indent=1))
+        plan.append({"site": site["id"], "injection": name, "bin": b, "control": control, **inj})
+        for cfg in ("free", "circular") + (() if control else ("distance",)):
+            jobs.append((site["id"], "inj", cfg, b, name))
+    return jobs, plan, (f"{site['id']} face-on SNR at 100 Mpc {snr100['network']:.1f}; distance bins "
+                        f"{np.round(edges).astype(int).tolist()}")
+
+
+def cmd_plan(out: Path, seed: int, workers: int = 1):
+    from concurrent.futures import ProcessPoolExecutor
+    sites = json.loads((out / "sites.json").read_text())
+    jobs, plan = [], []
+    tasks = [(out, s, k, seed) for k, s in enumerate(sites)]
+    with ProcessPoolExecutor(workers) as ex:
+        for j, p, msg in (ex.map(plan_site, tasks) if workers > 1 else map(plan_site, tasks)):
+            jobs += j
+            plan += p
+            print(msg, flush=True)
     (out / "plan.json").write_text(json.dumps(plan, indent=1))
     (out / "jobs.txt").write_text("".join(" ".join(map(str, j)) + "\n" for j in jobs))
     # the same list as HTCondor reads it (a_jobs.sub): label, injection file and the frames of the site
@@ -217,11 +256,12 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("runs_a"))
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--workers", type=int, default=1, help="plan: sites planned at the same time")
     a = ap.parse_args()
     if a.cmd == "sites":
         cmd_sites(a.out, a.n, a.seed)
     elif a.cmd == "plan":
-        cmd_plan(a.out, a.seed)
+        cmd_plan(a.out, a.seed, a.workers)
     else:
         cmd_collect(a.out)
 
