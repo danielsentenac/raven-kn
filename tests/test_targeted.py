@@ -72,6 +72,41 @@ def test_injection_recovered():
     assert max(s.background) < s.loudest_rho_net
 
 
+def test_injection_option_adds_the_signal_and_reports_its_snr(tmp_path):
+    """The injection of the configuration: recovered at its time and chirp mass
+    with about its optimal SNR, written in the result, and absent from data that
+    do not overlap it (the off-source trials)."""
+    import json
+    from raven_kn.targeted.search import (InjectedFetcher, injection_optimal_snr, read_injections,
+                                          with_injections)
+    m = 1.2 * 2 ** 0.2
+    f = tmp_path / "inj.json"
+    f.write_text(json.dumps({"mass1": m, "mass2": m, "distance_mpc": 120.0, "gps": T_INJ, "polarization": PSI,
+                             "approximant": "TaylorT4", "f_lower": 35.0}))
+    cfg = _cfg()
+    cfg.injections = read_injections(f, cfg.ra_deg, cfg.dec_deg)
+    assert cfg.injections[0]["ra_deg"] == RA and cfg.injections[0]["inclination"] == 0.0
+    noise = synthetic_fetcher(inject=False)
+    snr = injection_optimal_snr(cfg.injections[0], noise, cfg.ifos, cfg.f_low)
+    assert set(snr) == {"H1", "L1", "network"} and snr["network"] > 10
+    res = run(cfg, synthetic_fetcher(inject=False, seed=1), tmp_path, progress=False)
+    s = res.subsegments[0]
+    assert abs(s.loudest_gps - T_INJ) < 0.05 and abs(s.loudest_mchirp - 1.2) < 0.005
+    assert s.loudest_rho_net == pytest.approx(snr["network"], rel=0.25)
+    # the same signal as the fixture adds by hand
+    ref = run(_cfg(), synthetic_fetcher(inject=True, seed=1), progress=False).subsegments[0]
+    assert s.loudest_rho_net == pytest.approx(ref.loudest_rho_net, rel=0.02)
+    saved = json.loads((tmp_path / "targeted_targeted_result.json").read_text())
+    assert saved["config"]["injections"][0]["distance_mpc"] == 120.0
+    # data away from the injection are untouched; a wrapped source is not wrapped twice
+    inj = with_injections(cfg, synthetic_fetcher(inject=False, seed=3))
+    assert isinstance(inj, InjectedFetcher) and with_injections(cfg, inj) is inj
+    far = inj("H1", T_INJ + 5000, T_INJ + 5064).numpy()
+    assert np.array_equal(far, synthetic_fetcher(inject=False, seed=3)("H1", T_INJ + 5000, T_INJ + 5064).numpy())
+    with pytest.raises(ValueError):
+        read_injections({"mass1": 1.4, "mass2": 1.4, "gps": T_INJ}, RA, DEC)        # no distance
+
+
 def test_noise_only_not_significant():
     res = run(_cfg(), synthetic_fetcher(inject=False), progress=False)
     s = res.subsegments[0]

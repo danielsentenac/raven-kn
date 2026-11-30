@@ -1,0 +1,10 @@
+# Block D: the kilonova test on the Fink ZTF archive. Submit from ~/raven_kn_paper.
+universe              = local
+executable            = paper/d_gate.sh
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+getenv                = False
+output                = logs/d_gate.out
+error                 = logs/d_gate.err
+log                   = logs/d_gate.log
+queue

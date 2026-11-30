@@ -43,6 +43,26 @@ the targeted GW search and the parameter estimation of its candidate.
 3. Sub-solar-mass O4c events: the polarisation runs are finished on CIT (`~/raven_kn_ssm_o4c`). Their
    results and the pipeline template values are not public and stay out of this repository.
 
+## Runs for a publication (plan of 2026-11-30)
+
+What the LVK low-latency paper (arXiv:2308.04545) and RAVEN do for GRBs and neutrinos, RAVEN-KN does for
+optical transients with windows of hours to days, and in the reverse direction. All runs on public data,
+on CIT (`~/raven_kn_paper`, scripts in `examples/paper/`).
+
+| Block | Question | Data (checked public) | State |
+|---|---|---|---|
+| C. Simulated coincidences | do true kilonova + GW pairs pass the joint FAR, how many chance pairs do, is the FAR calibrated | LVK observing scenarios, Zenodo 10.5281/zenodo.18709319 (BAYESTAR multi-order maps, true parameters; 281 BNS in O4-HLV, 530 in O5a-HLV) and the 172 windows of `examples/injections` | `c_coinc.py`, submitted for O4-HLV and O5a-HLV |
+| D. Contamination of the kilonova test | how many non-kilonovae pass it per month, and how many simulated kilonovae do | Fink ZTF archive, class "Kilonova candidate": 876 objects, 2020-2026, with Fink's TNS types | `d_gate.py`, submitted; simulated kilonovae: 64 of 86 pass (light curve alone) |
+| A. Weak signals | do the EM priors recover signals a search without them misses | GWOSC O2, August 2017: 366 h with three detectors (1225 sub-segments of 1024 s); to download on CIT (185 GB) | injection option written (`--injection`, `InjectedFetcher`); next: the series of injections |
+| A bis. Parameter estimation | samples against intervals; bias at the edge of the distance prior | same, about 20 of the injections of A | after A |
+| F. Redshift prior | detector-frame chirp-mass range, in practice | same, about 20 injections at z = 0.05-0.1 | with A |
+| B. Long windows | what a window of days costs, and whether the p-value stays calibrated | GWOSC O4b (O2 has only 25 days with Virgo): 91.6 days with three detectors, 114 with H1 and L1; windows with two detectors or more | after A; 35 h, 83 h and 130 h, about ten each |
+
+Known limits: a window of days is never fully observed (median three-detector coverage 31 % in O4b,
+longest stretch 12.9 h); one real event (GW170817); the simulated BNS are farther (median 281 Mpc in O4)
+than the simulated kilonovae (40-300 Mpc), so a BNS is paired with a kilonova window of comparable distance.
+Not done: a survey of the literature on optical-triggered GW searches.
+
 ## Alert streams to add
 
 | Stream | State (2026-11-30) | Left to do |

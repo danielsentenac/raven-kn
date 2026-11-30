@@ -155,6 +155,10 @@ def main(argv=None):
                                        "the current one, else their original paths)")
     g.add_argument("--ca-bundle", help="CA file if Python fails SSL to gwosc.org, "
                                        "e.g. /etc/pki/tls/certs/ca-bundle.crt")
+    g.add_argument("--injection", metavar="FILE",
+                   help="JSON file with one or several simulated signals to add to the data (mass1, mass2, "
+                        "distance_mpc, gps; optional inclination, polarization, coa_phase, spins, "
+                        "approximant, ra_deg, dec_deg): a test of the search, marked as such in its result")
     g.add_argument("--label", default=None)
     g.add_argument("--out", default="targeted_out")
     g.add_argument("--visibility", choices=["public", "lvk"], default=None,
@@ -512,6 +516,9 @@ def main(argv=None):
             cfg = TargetedSearchConfig(args.ra, args.dec, args.gps_start, args.gps_end, **kw)
         if args.label:
             cfg.label = args.label
+        if args.injection:
+            from .targeted.search import read_injections
+            cfg.injections = read_injections(args.injection, cfg.ra_deg, cfg.dec_deg)
         gw = gwosc_fetcher(cfg.sample_rate, args.ca_bundle)
         if args.files:
             files = dict(kv.split("=", 1) for kv in args.files.split(","))
@@ -550,9 +557,16 @@ def main(argv=None):
                                   "errors": {i: m["error"] for i, m in man["ifos"].items() if "error" in m}},
                                  indent=2))
                 return
+        if cfg.injections:                      # the search, its off-source trials and the PE see them
+            from .targeted.search import injection_optimal_snr, with_injections
+            for inj in cfg.injections:
+                inj["optimal_snr"] = injection_optimal_snr(inj, fetch, cfg.ifos, cfg.f_low)
+                print(f"injection at {inj['gps']:.3f}, {inj['distance_mpc']:.0f} Mpc: optimal SNR "
+                      + ", ".join(f"{k} {v:.1f}" for k, v in inj["optimal_snr"].items()), flush=True)
+            fetch = with_injections(cfg, fetch)
         # logbook: <label>_state.json and <label>_journal.jsonl in the output directory (raven_kn.journal)
         from .journal import RunLog, pe_warnings
-        src = getattr(fetch, "name", "gwosc" if fetch is gw else "files")
+        src = getattr(fetch, "name", "gwosc" if getattr(fetch, "fetch", fetch) is gw else "files")
         vis = args.visibility or ("public" if src in ("public", "gwosc") else "lvk")
         req = json.loads(Path(args.request).read_text()) if args.request else {}
         cand = req.get("optical") or req.get("candidate") or cfg.label

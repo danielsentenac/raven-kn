@@ -50,6 +50,9 @@ detector newSNR reweighting scales z_d before projection. Time slides shift
 whole samples; the loudest on-source candidate is removed from them by 1 s
 blocks.
 
+Simulated signals (``injections``, :class:`InjectedFetcher`) can be added to
+the data to measure what the search recovers; they are written in the result.
+
 Limitations: zero-spin equal-mass templates. Use PyGRB for production; this
 is for fast assessment and validation.
 """
@@ -142,6 +145,8 @@ class TargetedSearchConfig:
     null_step: float = 20.0
     workers: int = 1                         # coherent: processes sharing the templates of a
                                              # sub-segment (1: none; same result whatever the number)
+    injections: Optional[list] = None        # simulated signals added to the data (read_injections):
+                                             # a test of the search, written in its result
     label: str = "targeted"
 
     @classmethod
@@ -333,6 +338,134 @@ def file_fetcher(files: dict[str, str | Path], sample_rate: int = 2048,
         from pycbc.filter import resample_to_delta_t
         return resample_to_delta_t(ts, 1.0 / sample_rate)
     return fetch
+
+
+# --------------------------------------------------------------------------
+# Simulated signals added to the data
+# --------------------------------------------------------------------------
+
+INJECTION_DEFAULTS = {"spin1z": 0.0, "spin2z": 0.0, "inclination": 0.0, "polarization": 0.0,
+                      "coa_phase": 0.0, "approximant": "IMRPhenomD", "f_lower": 20.0}
+INJECTION_REQUIRED = ("mass1", "mass2", "distance_mpc", "gps")
+
+
+def read_injections(spec, ra_deg: Optional[float] = None, dec_deg: Optional[float] = None) -> list[dict]:
+    """Injections from a JSON file (one object or a list) or from dicts. Each
+    needs ``mass1``, ``mass2`` (detector frame, solar masses), ``distance_mpc``
+    and ``gps`` (merger time at the geocentre); optional ``inclination``,
+    ``polarization``, ``coa_phase`` (rad), ``spin1z``, ``spin2z``,
+    ``approximant`` (IMRPhenomD: not the TaylorF2 of the templates),
+    ``f_lower`` (20 Hz) and ``ra_deg``, ``dec_deg`` (default: the position
+    searched)."""
+    if isinstance(spec, (str, Path)):
+        spec = json.loads(Path(spec).read_text())
+    out = []
+    for i in ([spec] if isinstance(spec, dict) else list(spec)):
+        missing = [k for k in INJECTION_REQUIRED if k not in i]
+        if missing:
+            raise ValueError(f"injection without {', '.join(missing)}")
+        inj = {**INJECTION_DEFAULTS, **i}
+        if inj.get("ra_deg") is None:
+            inj["ra_deg"] = ra_deg
+        if inj.get("dec_deg") is None:
+            inj["dec_deg"] = dec_deg
+        if inj["ra_deg"] is None or inj["dec_deg"] is None:
+            raise ValueError("injection without a sky position")
+        out.append(inj)
+    return out
+
+
+def _injection_polarisations(inj: dict, delta_t: float):
+    """h+ and hx of an injection at the geocentre (the merger at ``gps``)."""
+    from pycbc.waveform import get_td_waveform
+    hp, hc = get_td_waveform(approximant=inj["approximant"], mass1=inj["mass1"], mass2=inj["mass2"],
+                             spin1z=inj["spin1z"], spin2z=inj["spin2z"], distance=inj["distance_mpc"],
+                             inclination=inj["inclination"], coa_phase=inj["coa_phase"],
+                             delta_t=delta_t, f_lower=inj["f_lower"])
+    hp.start_time += inj["gps"]
+    hc.start_time += inj["gps"]
+    return hp, hc
+
+
+def _injection_strain(inj: dict, ifo: str, delta_t: float, cache: Optional[dict] = None):
+    """The injection as detector ``ifo`` sees it (antenna response and
+    arrival time for its sky position)."""
+    from pycbc.detector import Detector
+    key = (id(inj), delta_t)
+    if cache is None or key not in cache:
+        pol = _injection_polarisations(inj, delta_t)
+        if cache is not None:
+            cache[key] = pol
+    hp, hc = pol if cache is None else cache[key]
+    return Detector(ifo).project_wave(hp, hc, math.radians(inj["ra_deg"]), math.radians(inj["dec_deg"]),
+                                      inj["polarization"])
+
+
+class InjectedFetcher:
+    """A strain fetcher whose data carry simulated signals. The search, its
+    off-source trials and the parameter estimation then run unchanged: an
+    injection is added to every stretch of data it overlaps, sample by
+    sample on the grid of the data (the waveform is generated at their
+    sampling rate and placed to the nearest sample: at 2048 Hz, 0.24 ms).
+    Everything else of the wrapped source (``name``, ``provenance``...) is
+    passed through."""
+
+    def __init__(self, fetch: StrainFetcher, injections: Sequence[dict]):
+        self.fetch, self.injections, self._cache = fetch, list(injections), {}
+
+    def __getattr__(self, name):               # name, provenance, segments... of the wrapped data source
+        if name in ("fetch", "injections", "_cache"):
+            raise AttributeError(name)
+        return getattr(self.fetch, name)
+
+    def __call__(self, ifo, start, end):
+        ts, copied = self.fetch(ifo, start, end), False
+        for inj in self.injections:
+            if inj["gps"] < float(ts.start_time) - 4 or inj["gps"] - 2000 > float(ts.end_time):
+                continue                       # a BNS from 20 Hz lasts minutes: nothing of it in this stretch
+            sig = _injection_strain(inj, ifo, float(ts.delta_t), self._cache)
+            i0 = int(round((float(sig.start_time) - float(ts.start_time)) / float(ts.delta_t)))
+            h = sig.numpy()
+            lo, hi = max(i0, 0), min(i0 + len(h), len(ts))
+            if hi > lo:
+                if not copied:                 # the source may keep what it returned: never changed in place
+                    ts, copied = ts.copy(), True
+                ts.numpy()[lo:hi] += h[lo - i0:hi - i0]
+        return ts
+
+
+def with_injections(cfg: "TargetedSearchConfig", fetch: StrainFetcher) -> StrainFetcher:
+    """``fetch`` with the injections of the configuration, if it has any."""
+    if not cfg.injections or isinstance(fetch, InjectedFetcher):
+        return fetch
+    return InjectedFetcher(fetch, read_injections(cfg.injections, cfg.ra_deg, cfg.dec_deg))
+
+
+def injection_optimal_snr(inj: dict, fetch: StrainFetcher, ifos: Sequence[str], f_low: float = 30.0,
+                          psd_s: float = 256.0) -> dict:
+    """Optimal SNR of an injection in each detector, with the noise spectrum
+    of the data before it (median Welch over ``psd_s`` s ending 16 s before
+    the merger; ``fetch`` must not carry the injection), and the network
+    value. Detectors without data are left out."""
+    import pycbc.psd
+    from pycbc.filter import sigma
+    out = {}
+    for ifo in ifos:
+        try:
+            ts = fetch(ifo, inj["gps"] - 16 - psd_s, inj["gps"] - 16)
+        except Exception:
+            continue
+        if not np.all(np.isfinite(ts.numpy())):
+            continue
+        fs = 1.0 / float(ts.delta_t)
+        psd = pycbc.psd.welch(ts, seg_len=int(16 * fs), seg_stride=int(8 * fs), avg_method="median")
+        sig = _injection_strain(inj, ifo, float(ts.delta_t))
+        htilde = sig[len(sig) % 2:].to_frequencyseries()
+        psd = pycbc.psd.interpolate(psd, htilde.delta_f)
+        psd.resize(len(htilde))
+        out[ifo] = float(sigma(htilde, psd=psd, low_frequency_cutoff=f_low, high_frequency_cutoff=0.45 * fs))
+    out["network"] = float(np.sqrt(sum(v ** 2 for v in out.values())))
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -1271,6 +1404,7 @@ def run(cfg: TargetedSearchConfig, fetch: StrainFetcher, out_dir: Optional[str |
     bank = list(bank) if bank is not None else build_bank(
         cfg.mchirp_min, cfg.mchirp_max, cfg.f_low, cfg.min_match, cfg.sample_rate, cfg.max_templates,
         mass_ratio=cfg.mass_ratio)
+    fetch = with_injections(cfg, fetch)
     edges = np.arange(cfg.gps_start, cfg.gps_end, cfg.subsegment_s).tolist() + [cfg.gps_end]
     subs = []
     short = cfg.gps_end - cfg.gps_start < 16       # e.g. a GRB window [-5, +1] s: search it whole

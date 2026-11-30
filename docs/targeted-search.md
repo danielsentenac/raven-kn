@@ -50,6 +50,13 @@ A PyCBC-based search that runs on a laptop or a single cluster node:
   removed from the background only if loud in two detectors. Optionally, off-source trials
   (`--n-offsource N`) sample the data around the window, as PyGRB does.
 - **Significance**: a p-value per sub-segment, combined over sub-segments with a trials factor.
+- **Simulated signals** (`--injection FILE`): a JSON file with one or several signals (`mass1`, `mass2` in
+  the detector frame, `distance_mpc`, `gps` of the merger at the geocentre; optional `inclination`,
+  `polarization`, `coa_phase`, spins, `approximant` (IMRPhenomD by default, not the TaylorF2 of the
+  templates), `ra_deg`, `dec_deg` (default: the position searched)). Each is added to every stretch of data
+  it overlaps, with each detector's antenna response and arrival time, so the search, its off-source trials
+  and the parameter estimation run unchanged. Its optimal SNR in the noise of the data is printed, and the
+  injections are written in the result (`config.injections`): a result with injections is a test.
 - **Cost**: about 11 minutes for a sub-segment of 1024 s with three detectors and 2148 templates, on
   8 cores (`--workers 6`; coherent statistic, measured on replayed O4 data). What makes it so:
   the data length is trimmed, by at most about a second of the lead, to a length the transforms are fast

@@ -1,0 +1,14 @@
+# Block C: simulated coincidences, one job per scenario. Submit from ~/raven_kn_paper.
+universe              = local
+executable            = paper/c_coinc.sh
+arguments             = $(scenario)
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+getenv                = False
+output                = logs/c_coinc_$(scenario).out
+error                 = logs/c_coinc_$(scenario).err
+log                   = logs/c_coinc.log
+queue scenario from (
+  O4-HLV
+  O5a-HLV
+)
