@@ -24,7 +24,7 @@ Journal entries (`kind`):
 | Decisions | `decision` (only when it changes), `search_request`, `decision_failed` |
 | Launches | `search_requested` (asked for from the application), `search_refused` (fewer than two detectors with analysable data, each with its reason), `search_done`, `search_failed` |
 | Search and PE | `run_submitted`, `run_start`, `run_stage`, `run_progress`, `search_result`, `pe_result`, `run_end`, `run_failed` |
-| Pipeline | `listener_start` (with the time without heartbeat before it), `kafka_error`, `message_failed` |
+| Pipeline | `listener_start` (with the time without heartbeat before it), `kafka_error`, `message_failed`, `topics_missing`, `topics_added`, `subscribers_mailed` |
 
 Each writing process has its own file, so no lock is needed on a network file system. Mock superevents
 are not written in the journal; they update the listener's `last_message`, which shows that the GCN

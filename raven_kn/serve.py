@@ -1,8 +1,10 @@
 """Read-only HTTP service on a store, for the logbook application.
 
-Read-only but for one request: ``POST /api/optical/<name>/search`` records
+Read-only but for two requests: ``POST /api/optical/<name>/search`` records
 that a targeted search is asked for (:mod:`raven_kn.launch`); the service
-itself runs nothing. Standard library only. Every request needs ``Authorization: Bearer <token>``;
+itself runs nothing. ``POST /api/subscription`` sets the mails an address
+receives about the candidates (:mod:`raven_kn.subscribe`), which the service
+sends: it looks at the candidates every minute. Standard library only. Every request needs ``Authorization: Bearer <token>``;
 without it the answer is a JSON 401, so that a client can tell this service
 from a login page put in front of it. A second token (``lvk_token``) also
 shows the runs and journal entries marked ``visibility: lvk``.
@@ -29,6 +31,8 @@ says whether the service has one and whether the request carried it.
 ``GET /api/reported?keys=``           what the circulars linked to the alerts ``<type>:<id>,...``
                                       report, by category: prompt emission, afterglow,
                                       spectroscopy, photometry, links (not verified)
+``GET /api/subscription?email=``      what this address receives by mail
+``POST /api/subscription``            ``{"email", "new", "updates"}``: set it (both false: stop)
 ====================================  =========================================
 
 Step status: ``pending``, ``running``, ``done``, ``held``, ``warning``,
@@ -41,6 +45,7 @@ import hmac
 import json
 import logging
 import re
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -769,8 +774,20 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
             p = [unquote(x) for x in u.path.strip("/").split("/")]
             n = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(min(n, 4096)) if n > 0 else b""
-            if self._scope() is None:
+            scope = self._scope()
+            if scope is None:
                 return self._json({"service": "raven-kn", "api": API_VERSION, "error": "unauthorized"}, 401)
+            if p == ["api", "subscription"]:
+                from .subscribe import subscribe
+                try:
+                    opts = json.loads(body or b"{}")
+                    if not isinstance(opts, dict) or n > 4096:
+                        raise ValueError("the request must be a small JSON object")
+                    return self._json({"subscription": subscribe(
+                        store.root, opts.get("email"), opts.get("new") is True, opts.get("updates") is True,
+                        lvk=bool(scope))})
+                except ValueError as e:
+                    return self._json({"service": "raven-kn", "error": str(e)}, 400)
             if len(p) != 4 or p[0] != "api" or p[1] != "optical" or p[3] != "search" \
                     or any(x in ("", ".", "..") or "/" in x or "\\" in x for x in p):
                 return self._json({"service": "raven-kn", "error": "not found"}, 404)
@@ -839,6 +856,12 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
                 return self._json(store.sky())
             if p == ["followups"]:
                 return self._json({"followups": store.followups(lvk)})
+            if p == ["subscription"]:
+                from .subscribe import subscription
+                try:
+                    return self._json({"subscription": subscription(store.root, q.get("email"))})
+                except ValueError as e:
+                    return self._json({"service": "raven-kn", "error": str(e)}, 400)
             if p == ["circulars"]:
                 return self._json({"circulars": store.circulars()})
             if p == ["reported"]:
@@ -866,9 +889,18 @@ def make_server(root: str | Path, host: str = "127.0.0.1", port: int = 8765,
 
 def serve(root: str | Path, host: str = "127.0.0.1", port: int = 8765,
           token: Optional[str] = None, lvk_token: Optional[str] = None,
-          virgo_search_token: Optional[str] = None) -> None:
+          virgo_search_token: Optional[str] = None, notify_interval_s: float = 60.0) -> None:
+    """Serve forever. Every ``notify_interval_s`` (0: never) the candidates
+    are compared with those of the last look and the changes mailed to the
+    subscribed addresses (:mod:`raven_kn.subscribe`)."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     srv = make_server(root, host, port, token, lvk_token, virgo_search_token)
+    stop = threading.Event()
+    if notify_interval_s > 0:
+        from .journal import Journal
+        from .subscribe import CandidateWatch
+        watch = CandidateWatch(Store(root), lvk=bool(lvk_token), journal=Journal.for_store(root, "serve"))
+        threading.Thread(target=watch.run, args=(notify_interval_s, stop), daemon=True).start()
     log.info("serving %s on http://%s:%d (LVK runs: %s; Virgo targeted-search token: %s)", root, host,
              port, "with the LVK token" if lvk_token else "never shown",
              "set" if virgo_search_token else "not set")
@@ -877,4 +909,5 @@ def serve(root: str | Path, host: str = "127.0.0.1", port: int = 8765,
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
         srv.server_close()

@@ -281,6 +281,9 @@ def main(argv=None):
     sv.add_argument("--virgo-search-token-file", default=None,
                     help="file with the Virgo targeted-search token, required to start a targeted "
                          "search on the Virgo site (else RAVEN_KN_VIRGO_SEARCH_TOKEN; optional)")
+    sv.add_argument("--notify-interval", type=float, default=60.0,
+                    help="seconds between two looks at the candidates, whose changes are mailed to the "
+                         "addresses subscribed from the application (0: no mail)")
 
     la = sub.add_parser("launcher", help="carry out the targeted searches asked for from the logbook "
                                          "application, on the data kept on the site")
@@ -327,7 +330,8 @@ def main(argv=None):
             p.error("an access token is required (--token-file or RAVEN_KN_TOKEN)")
         vts = (Path(args.virgo_search_token_file).read_text().strip() if args.virgo_search_token_file
                else os.environ.get("RAVEN_KN_VIRGO_SEARCH_TOKEN", ""))
-        serve(args.store, args.host, args.port, tok or None, lvk or None, vts or None)
+        serve(args.store, args.host, args.port, tok or None, lvk or None, vts or None,
+              notify_interval_s=args.notify_interval)
         return
     if args.cmd == "launcher":
         import logging

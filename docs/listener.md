@@ -140,6 +140,20 @@ which the application shows as a banner and at the top of its candidates, and a 
 `RAVEN_KN_MAIL_TO` (in `~/.config/raven_kn_notify.env`, mode 600; sent with the local sendmail). If the
 decision is later withdrawn, that is announced too.
 
+**Mails about the candidates, set from the application** (`raven_kn/subscribe.py`): in its Settings a
+user gives an address and chooses a mail for each new candidate, for each change of status of a candidate,
+or both. `raven-kn serve` looks at the candidates every minute (`--notify-interval`, 0 for never),
+compares them with its last look and sends one mail per address with all the changes, with the local
+sendmail. A candidate is a follow-up the service labels so (two detection types linked, an optical
+transient confirmed as a kilonova, a GW alert likely to involve a neutron star, a GRB within reach). Its
+status changes when a step changes status (host, association, decision, coincidence, request, search,
+parameter estimation), when it becomes ready for a targeted search or stops being so, when an alert joins
+or leaves it, when a reason changes, or when it is no longer a candidate; a new photometry point alone
+changes nothing. The first look on a store only records what is there. The addresses are kept in
+`<store>/subscribers.json` (mode 600), never in the journal, which only gets `subscribers_mailed` with
+the number of mails; an address subscribed with the LVK token gets the status as that token sees it. A
+mail confirms each subscription to the address itself.
+
 **Fink streams in service**: `examples/listener_service/run_fink.sh <survey> [topics]` and
 `ensure_fink.sh` run `raven-kn fink-listen` like the GCN listener (screen session, cron check), from an
 environment that has `fink-client` (`~/raven-kn/.venv-fink`). `--max-new-per-night N` (default 50)
