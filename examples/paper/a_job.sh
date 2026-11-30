@@ -21,5 +21,8 @@ if [ "$KIND" = bg ]; then
 else
     EXTRA="--n-offsource 0 --injection $INJ.json --label inj_${INJ}_${CFG}"
 fi
+# the chirp-mass range is also given here: a version of the command line before 2026-11-30 ignored
+# that of the request and searched 1.0-1.5
 python -m raven_kn.cli targeted --request req_b$BIN.json --statistic coherent --n-slides 0 \
+    --mchirp-min 1.205 --mchirp-max 1.235 \
     --files $FILES $OPT $EXTRA --out .

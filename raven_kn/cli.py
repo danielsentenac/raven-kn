@@ -91,8 +91,10 @@ def main(argv=None):
     g.add_argument("--gps-start", type=float)
     g.add_argument("--gps-end", type=float)
     g.add_argument("--ifos", default="H1,L1,V1")
-    g.add_argument("--mchirp-min", type=float, default=1.0)
-    g.add_argument("--mchirp-max", type=float, default=1.5)
+    g.add_argument("--mchirp-min", type=float, default=None,
+                   help="chirp-mass range of the templates, detector frame (default: that of the request, "
+                        "else 1.0 to 1.5)")
+    g.add_argument("--mchirp-max", type=float, default=None)
     g.add_argument("--mass-ratio", type=float, default=1.0,
                    help="m1/m2 of every template (default: equal masses)")
     g.add_argument("--spin1z", type=float, default=0.0, help="aligned spin of every template")
@@ -499,11 +501,16 @@ def main(argv=None):
         return
     if args.cmd == "targeted":
         from .targeted.search import (TargetedSearchConfig, file_fetcher, gwosc_fetcher, run)
-        kw = dict(ifos=tuple(args.ifos.split(",")), mchirp_min=args.mchirp_min,
-                  mchirp_max=args.mchirp_max, mass_ratio=args.mass_ratio, spin1z=args.spin1z,
+        kw = dict(ifos=tuple(args.ifos.split(",")), mass_ratio=args.mass_ratio, spin1z=args.spin1z,
                   spin2z=args.spin2z, f_low=args.f_low, subsegment_s=args.subsegment,
                   n_slides=args.n_slides, n_offsource=args.n_offsource, statistic=args.statistic, workers=args.workers,
                   gate_threshold=None if args.no_gating else 50.0)
+        # a bound given here replaces that of the request; not given, the request's range is kept
+        # (the decision writes it in the detector frame, shifted by the redshift of the source)
+        if args.mchirp_min is not None:
+            kw["mchirp_min"] = args.mchirp_min
+        if args.mchirp_max is not None:
+            kw["mchirp_max"] = args.mchirp_max
         if args.distance_prior:
             kw["distance_prior"] = True
         if args.distance_range:

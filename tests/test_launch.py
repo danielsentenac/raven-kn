@@ -268,3 +268,41 @@ def test_endpoint(store):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_search_command_keeps_the_chirp_mass_range_of_the_request(tmp_path, monkeypatch):
+    """`raven-kn targeted --request` without --mchirp-min/--mchirp-max, as the
+    launcher runs it, searches the range the decision wrote in the request
+    (detector frame), not the default of the command line; a bound given on
+    the command line replaces that of the request."""
+    import json
+    import pytest
+    import raven_kn.targeted.search as search
+    from raven_kn import cli
+
+    class Seen(Exception):
+        pass
+
+    def fake_run(cfg, *a, **k):
+        raise Seen(cfg)
+    monkeypatch.setattr(search, "run", fake_run)
+    req = tmp_path / "X_targeted_search_request.json"
+    req.write_text(json.dumps({"optical": "X", "ra_deg": 10.0, "dec_deg": 20.0, "gps_start": 1e9,
+                               "gps_end": 1e9 + 6, "mchirp_range": [1.08, 1.62]}))
+    base = ["targeted", "--request", str(req), "--source", "gwosc", "--out", str(tmp_path)]
+
+    def cfg_of(extra):
+        with pytest.raises(Seen) as e:
+            cli.main(base + extra)
+        return e.value.args[0]
+    c = cfg_of([])
+    assert (c.mchirp_min, c.mchirp_max) == (1.08, 1.62)
+    c = cfg_of(["--mchirp-min", "1.19"])
+    assert (c.mchirp_min, c.mchirp_max) == (1.19, 1.62)
+    c = cfg_of(["--mchirp-min", "1.19", "--mchirp-max", "1.21"])
+    assert (c.mchirp_min, c.mchirp_max) == (1.19, 1.21)
+    # without a request: the defaults of the search
+    with pytest.raises(Seen) as e:
+        cli.main(["targeted", "--ra", "10", "--dec", "20", "--gps-start", "1e9", "--gps-end", "1000000006",
+                  "--source", "gwosc", "--out", str(tmp_path)])
+    assert (e.value.args[0].mchirp_min, e.value.args[0].mchirp_max) == (1.0, 1.5)

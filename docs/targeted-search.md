@@ -50,6 +50,9 @@ A PyCBC-based search that runs on a laptop or a single cluster node:
   removed from the background only if loud in two detectors. Optionally, off-source trials
   (`--n-offsource N`) sample the data around the window, as PyGRB does.
 - **Significance**: a p-value per sub-segment, combined over sub-segments with a trials factor.
+- **Chirp-mass range**: with `--request`, the range the decision wrote in the request (detector frame:
+  the source range times 1 + z over the redshifts of the distance prior). `--mchirp-min` and `--mchirp-max`
+  replace its bounds when given; without a request the range is 1.0 to 1.5.
 - **Simulated signals** (`--injection FILE`): a JSON file with one or several signals (`mass1`, `mass2` in
   the detector frame, `distance_mpc`, `gps` of the merger at the geocentre; optional `inclination`,
   `polarization`, `coa_phase`, spins, `approximant` (IMRPhenomD by default, not the TaylorF2 of the
