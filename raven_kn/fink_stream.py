@@ -160,6 +160,8 @@ def handle_alert(alert: dict, survey: str, store, assess_kw: Optional[dict] = No
                                   optical=kn.name, lookup="host", error=repr(e)[:500])
         kn.notes = (kn.notes + f" host lookup: {msg}.").strip()
     coincs = add_optical(kn, store, **add_kw)
+    from .brokers import ask
+    ask(kn, store)                               # what the brokers have at its position
     out = {"optical": kn.name, "new": new, "n_photometry": len(kn.photometry),
            "coincidences": coincs}
     if assess_kw is not None:

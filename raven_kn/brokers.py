@@ -22,9 +22,11 @@ redshift of a broker is a proposal from a catalogue match, shown as such.
 The records are kept in ``<store>/brokers/<name>.json`` and given by the
 service with the transient.
 
-``raven-kn brokers [NAME ...] --store DIR`` runs it by hand; the listener
-runs it when a transient is assessed and its record is older than
-:data:`REFRESH_H` hours.
+``raven-kn brokers [NAME ...] --store DIR`` runs it by hand. The listeners
+run it (:func:`ask`) when a transient is created or updated, whatever it
+comes from (a GCN Circular, a Fink alert, a BOOM notice), if its record is
+older than :data:`REFRESH_H` hours: two Lasair calls per transient at most
+every 12 hours, against 100 calls per hour for a token.
 """
 
 from __future__ import annotations
@@ -285,3 +287,17 @@ def crossmatch_transient(kn: Any, root: str | Path, max_age_h: Optional[float] =
     p.parent.mkdir(parents=True, exist_ok=True)
     _write_atomic(p, json.dumps(rec, indent=1))
     return rec
+
+
+def ask(kn: Any, store: Any) -> Optional[dict]:
+    """What the listeners call for a transient created or updated: the record
+    of the store if it is younger than :data:`REFRESH_H` hours, else a new
+    cross-match. Never raises; None when the brokers were not asked
+    (``RAVEN_KN_BROKERS=0``, as in the tests) or on a failure."""
+    if os.environ.get("RAVEN_KN_BROKERS", "1") == "0":
+        return None
+    try:
+        return crossmatch_transient(kn, store.root, max_age_h=REFRESH_H)
+    except Exception:
+        log.exception("%s: brokers not asked", kn.name)
+        return None

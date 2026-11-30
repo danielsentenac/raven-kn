@@ -130,6 +130,7 @@ def handle_boom_alert(msg: dict | bytes | str, store, **add_kw) -> list[str]:
     notice and match it against the stored alerts
     (:func:`raven_kn.listener.add_optical`). Test notices are ignored.
     Returns the names of the transients stored."""
+    from .brokers import ask
     from .journal import journal_of
     from .listener import add_optical
     names = []
@@ -146,5 +147,6 @@ def handle_boom_alert(msg: dict | bytes | str, store, **add_kw) -> list[str]:
             journal_of(store).log("boom_notice", f"{kn.name}: {note}", optical=kn.name,
                                   crossmatch=rec["crossmatch"], scores=rec["scores"])
         add_optical(kn, store, **add_kw)
+        ask(kn, store)                           # what the brokers have at its position
         names.append(kn.name)
     return names

@@ -121,3 +121,35 @@ def test_a_broker_that_fails_does_not_stop_the_others(tmp_path):
     (tmp_path / "optical").mkdir()
     (tmp_path / "optical" / "KN-1.json").write_text(json.dumps({"name": "KN-1", "ra": 10.0, "dec": 20.0}))
     assert Store(tmp_path).optical_detail("KN-1", False)["brokers"]["brokers"][0]["object"] == "ZTF1"
+
+
+def test_listeners_ask_the_brokers_for_fink_and_boom_transients(tmp_path, monkeypatch):
+    """A transient of a Fink alert or of a BOOM notice gets its broker record,
+    and a second alert within the refresh time asks nothing."""
+    import json
+    from pathlib import Path
+    from raven_kn import brokers
+    from raven_kn.boom import handle_boom_alert
+    from raven_kn.listener import AlertStore
+    calls = []
+
+    def fake(ra, dec, radius_arcsec=3.0, **kw):
+        calls.append((ra, dec))
+        return {"time": brokers.iso(brokers.utcnow()), "ra": ra, "dec": dec, "radius_arcsec": radius_arcsec,
+                "brokers": [{"broker": "lasair", "label": "Lasair (ZTF)", "status": "none"}]}
+    monkeypatch.setattr(brokers, "crossmatch", fake)
+    monkeypatch.setenv("RAVEN_KN_BROKERS", "1")
+    store = AlertStore(tmp_path)
+    d = json.loads((Path(__file__).parent / "data" / "gcn_schema" / "gcn.notices.boom.alert.example.json").read_text())
+    handle_boom_alert(d, store)
+    handle_boom_alert(d, store)
+    assert len(calls) == 1 and brokers.stored(tmp_path, "ZTF25acffkdr")["brokers"][0]["status"] == "none"
+    from raven_kn.fink_stream import handle_alert
+    alert = {"objectId": "ZTF26test", "candidate": {"jd": 2461000.5, "fid": 1, "magpsf": 19.0, "sigmapsf": 0.1,
+                                                    "ra": 10.0, "dec": 20.0}, "prv_candidates": []}
+    handle_alert(alert, "ztf", store)
+    handle_alert(alert, "ztf", store)
+    assert len(calls) == 2 and brokers.stored(tmp_path, "ZTF26test")["optical"] == "ZTF26test"
+    monkeypatch.setattr(brokers, "crossmatch", lambda *a, **k: 1 / 0)       # a failure stops nothing
+    monkeypatch.setattr(brokers, "REFRESH_H", 0.0)
+    assert brokers.ask(store.transients()[0], store) is None

@@ -147,7 +147,9 @@ leaves out the new objects of a night beyond N, with a warning in the journal; `
 nothing and reports each alert, to measure a topic before using it. In November 2026 the Rubin topic
 `fink_extragalactic_new_candidate_lsst` gave up to 1200 new objects in a night: too many to follow.
 
-**Brokers**: each time an optical transient is assessed, and at most every 12 hours, the alert
+**Brokers**: each time an optical transient is created or updated, whatever it comes from (a GCN
+Circular, a Fink alert, a BOOM notice), and at most every 12 hours (two Lasair calls per transient, against
+100 per hour for a token), the alert
 brokers are asked for the object nearest to its position, within 3 arcsec (`raven_kn/brokers.py`):
 Lasair (ZTF; Sherlock classification, proposed host with its redshift, TNS name), Fink (ZTF and Rubin),
 ALeRCE and ANTARES. The answers are kept in `<store>/brokers/<name>.json`, given by the service with the
