@@ -18,7 +18,7 @@ Journal entries (`kind`):
 | Group | Kinds |
 |---|---|
 | Optical | `optical_new`, `optical_update`, `host_lookup`, `lookup_failed` |
-| Alerts | `gw_alert`, `gw_retraction`, `grb_notice`, `xray_position`, `nu_notice`, `nu_retraction` |
+| Alerts | `gw_alert`, `gw_retraction`, `grb_notice`, `xray_position`, `nu_notice`, `nu_retraction`, `boom_notice` |
 | Reports | `circular`: a GCN Circular linked to an alert of the store, with its labels; `grb_distance`: the distance of a GRB from a redshift announced in a circular, and whether a GW search can reach it ([GCN Circulars](listener.md#gcn-circulars)) |
 | Associations | `grb_attached`, `grb_detached`, `nu_attached`, `nu_detached`, `coincidence` |
 | Decisions | `decision` (only when it changes), `search_request`, `decision_failed` |

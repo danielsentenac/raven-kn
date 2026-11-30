@@ -18,8 +18,16 @@ raven-kn add optical.json --store kn_store/     # add or update an optical trans
 | GRB notice, VOEvent | Fermi-GBM flight / ground / final positions, Swift-BAT positions | Same, with the 3.7° GBM systematic error added. |
 | X-ray afterglow position, VOEvent | Swift-XRT (`gcn.classic.voevent.SWIFT_XRT_POSITION`), SVOM-MXT (`gcn.notices.svom.voevent.mxt`) | Replaces the position of the stored Swift-BAT or SVOM-ECLAIRs burst with the same trigger number; the burst time is kept. Optical transients are matched again within 2× the X-ray radius; one that the listener had attached to this burst and that lies outside is detached. |
 | New optical transient | `raven-kn add` | Matched against stored GRB notices and neutrino alerts (the latest one up to 3 days before its first detection) and against GW alerts of the last 14 days. |
-| Neutrino alert | `gcn.notices.icecube.gold_bronze_track_alerts` | Stored, and attached to optical transients within 1.4× its 90 % error radius whose first detection follows within 3 days; their window becomes ±500 s around the neutrino, unless a GRB gives a tighter one. Updates refine the time and position; retractions remove the alert and detach it. |
+| Neutrino alert | `gcn.notices.icecube.gold_bronze_track_alerts` (IceCube), `gcn.notices.km3net.alert` (KM3NeT) | Stored, and attached to optical transients within 1.4× its 90 % error radius whose first detection follows within 3 days; their window becomes ±500 s around the neutrino, unless a GRB gives a tighter one. Updates refine the time and position; retractions remove the alert and detach it. |
+| BOOM / Babamul notice | `gcn.notices.boom.alert` | Each target (a ZTF or Rubin fast transient that BOOM cross-matched with a BNS / NSBH GW alert or a Fermi, SVOM or Swift GRB) becomes or updates an optical transient, with the photometry of the notice, and is matched like one added by hand. BOOM's cross-match and classification scores go to the notes and the journal (`boom_notice`). `--optical-topics` with no value leaves them out. |
 | GCN Circular | `gcn.circulars` | Linked to the alerts of the store it is about, labelled (bands, optical detection or upper limits, redshift) and stored: see [GCN Circulars](#gcn-circulars). `--no-circulars` leaves them out. |
+
+**Topics the broker does not have yet.** At start the listener asks the broker for its topics and leaves
+out those it does not have (journal: `topics_missing`); it looks for them again every hour and subscribes
+when they appear (`topics_added`). This is the case of `gcn.notices.km3net.alert`: on 2026-11-30 KM3NeT is
+still "onboarding" at GCN, its page is not published, and the topic name comes from the source of that
+page. The KM3NeT and BOOM parsers follow the GCN schema and its examples (`tests/data/gcn_schema/`); they
+were not yet checked on live notices.
 
 ## The store
 

@@ -43,6 +43,15 @@ the targeted GW search and the parameter estimation of its candidate.
 3. Sub-solar-mass O4c events: the polarisation runs are finished on CIT (`~/raven_kn_ssm_o4c`). Their
    results and the pipeline template values are not public and stay out of this repository.
 
+## Alert streams to add
+
+| Stream | State (2026-11-30) | Left to do |
+|---|---|---|
+| BOOM / Babamul, `gcn.notices.boom.alert` | in the listener (`raven_kn.boom`): each target becomes an optical transient | check the parser on a live notice (written from the schema example); see how BOOM names Rubin objects, so that they merge with the Fink ones (`LSST<diaObjectId>`) |
+| KM3NeT, `gcn.notices.km3net.alert` | in the listener, with the IceCube alerts; left out until the broker has the topic | KM3NeT is still onboarding at GCN: confirm the topic name when its page is published, check a live notice |
+| Fink Rubin kilonova topic | none yet (`finkctl topic list -survey lsst`); `fink_fast_transient_gvom_lsst` is the closest | watch; add it to `run_fink.sh` when it exists |
+| AMPEL multi-messenger channel | not looked at | watch: find how it is distributed and what an alert contains |
+
 ## How to run on CIT
 
 - Search and PE jobs run on CIT with HTCondor, not on the workstation.

@@ -193,7 +193,10 @@ def main(argv=None):
                     help="also process LVK mock superevents (MS...), e.g. to test the chain")
     li.add_argument("--grb-topics", nargs="*", default=None)
     li.add_argument("--nu-topics", nargs="*", default=None,
-                    help="neutrino alert topics (default: IceCube gold/bronze tracks; none to disable)")
+                    help="neutrino alert topics (default: IceCube gold/bronze tracks and KM3NeT; "
+                         "none to disable)")
+    li.add_argument("--optical-topics", nargs="*", default=None,
+                    help="optical transient notice topics (default: BOOM / Babamul; none to disable)")
     li.add_argument("--no-circulars", action="store_true",
                     help="do not read the GCN Circulars (gcn.circulars)")
     li.add_argument("--domain", default=None, help="e.g. test.gcn.nasa.gov")
@@ -440,7 +443,7 @@ def main(argv=None):
         return
     if args.cmd in ("listen", "add"):
         import logging
-        from .listener import GRB_TOPICS, NU_TOPICS, AlertStore, add_optical, listen
+        from .listener import GRB_TOPICS, NU_TOPICS, OPTICAL_TOPICS, AlertStore, add_optical, listen
         store = AlertStore(args.store, source="listen" if args.cmd == "listen" else "cli")
         if args.cmd == "add":
             kn = load_optical(args.optical)
@@ -455,6 +458,8 @@ def main(argv=None):
         listen(store, os.environ["GCN_CLIENT_ID"], os.environ["GCN_CLIENT_SECRET"],
                grb_topics=args.grb_topics if args.grb_topics is not None else GRB_TOPICS,
                nu_topics=args.nu_topics if args.nu_topics is not None else NU_TOPICS,
+               optical_topics=(args.optical_topics if args.optical_topics is not None
+                               else OPTICAL_TOPICS),
                domain=args.domain, use_combined=args.use_combined_skymap,
                on_result=lambda r: print(json.dumps(r, default=float), flush=True),
                group_id=args.group_id or None, include_mock=args.include_mock,

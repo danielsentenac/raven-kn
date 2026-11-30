@@ -439,11 +439,15 @@ raven-kn add optical.json --store kn_store/            # a new or updated optica
   the X-ray time is that of the image, minutes later. Optical transients are matched again; one that the listener
   had attached to this burst and that lies outside 2× the X-ray radius is detached.
 - **Neutrino alert** (`gcn.notices.icecube.gold_bronze_track_alerts`, IceCube gold / bronze tracks; classic
-  VOEvents parse too): stored, and attached to optical transients within 1.4× the 90 % error radius (≈ 99 %) whose
+  VOEvents parse too; `gcn.notices.km3net.alert`, KM3NeT, subscribed once the broker has the topic): stored, and attached to optical transients within 1.4× the 90 % error radius (≈ 99 %) whose
   first detection follows within 3 days; their window becomes ±500 s around the neutrino (Baret et al.
   2011), unless a GRB gives a tighter one. Updates refine time and position; retractions detach it. Live
   notices of IceCube-261020A (JSON and VOEvent, initial and update) parse identically
   (`tests/data/gcn_live/`).
+- **BOOM / Babamul notice** (`gcn.notices.boom.alert`, `raven_kn.boom`): each target, a ZTF or Rubin fast
+  transient that BOOM cross-matched with a GW alert or a GRB, becomes or updates an optical transient with
+  the photometry of the notice, matched like one added by hand. Parsed from the GCN schema example, not
+  yet from a live notice.
 - **GCN Circular** (`gcn.circulars`, `raven_kn.circulars`): linked to the alerts of the store it is about
   (superevent, neutrino or optical-transient name; trigger number or trigger time of a GRB notice; then the
   event name such as `GRB 261113A`), and labelled from keywords: bands, optical detection or upper limits,

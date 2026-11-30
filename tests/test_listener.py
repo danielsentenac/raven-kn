@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from astropy.table import Table
 from astropy.time import Time
+import astropy.units as u
 
 from raven_kn.listener import (parse_grb_notice, parse_neutrino_notice, handle_neutrino_notice,
                                AlertStore, add_optical, handle_grb_notice,
@@ -391,3 +392,92 @@ def test_test_neutrino_notices_ignored(tmp_path):
     d = _nu_notice()
     d["$schema"] = d["$schema"].replace("/icecube/", "/icecube/test/")
     assert handle_neutrino_notice(d, store) == [] and store.nu_notices() == []
+
+
+# ---------------- KM3NeT alerts and BOOM notices (examples of the GCN schema) ----------------
+
+SCHEMA = Path(__file__).parent / "data" / "gcn_schema"
+
+
+def test_km3net_examples_parse():
+    n = parse_neutrino_notice((SCHEMA / "gcn.notices.km3net.alert.example.json").read_bytes())
+    nu = n["nu"]
+    assert (nu.instrument, nu.event_name) == ("KM3NeT", "KM3-240901A")
+    assert (nu.ra, nu.dec, nu.err_deg) == pytest.approx((10.82, 20.01, 0.9))     # 90 % radius
+    assert nu.far_hz == pytest.approx(8.029e-8) and nu.p_astro is None
+    assert nu.gps == pytest.approx(Time("2024-09-01T01:16:47", scale="utc").gps, abs=1e-3)
+    assert n["alert_type"] == "initial" and n["role"] is None
+    m = parse_neutrino_notice((SCHEMA / "gcn.notices.km3net.alert.multiplet.example.json").read_bytes())
+    assert m["nu"].event_name == "KM3-240901B" and m["nu"].err_deg == pytest.approx(0.41)
+
+
+def test_km3net_alert_attached_and_test_ignored(tmp_path):
+    store = AlertStore(tmp_path)
+    d = json.loads((SCHEMA / "gcn.notices.km3net.alert.example.json").read_text())
+    d.update(trigger_time=Time(T0 - 100, format="gps").utc.isot + "Z", ra=RA + 0.3, dec=DEC)
+    assert handle_neutrino_notice({**d, "alert_tense": "test"}, store) == []
+    assert store.nu_notices() == []
+    assert handle_neutrino_notice(d, store) == []
+    add_optical(make_kn(), store, now_gps=T0 + 86400)
+    kn = store.transients()[0]
+    assert kn.neutrino.instrument == "KM3NeT" and kn.neutrino.event_name == "KM3-240901A"
+    assert handle_neutrino_notice({**d, "alert_type": "retraction"}, store) == ["test"]
+    assert store.transients()[0].neutrino is None
+
+
+def test_boom_example_parses():
+    from raven_kn.boom import parse_boom_alert
+    (rec,) = parse_boom_alert((SCHEMA / "gcn.notices.boom.alert.example.json").read_bytes())
+    kn = rec["optical"]
+    assert (kn.name, kn.ra, kn.dec) == ("ZTF25acffkdr", pytest.approx(150.175649), pytest.approx(15.2832185))
+    assert len(kn.detections) == 6 and len(kn.upper_limits) == 1
+    lim, first = kn.upper_limits[0], kn.first_detection
+    assert (lim.band, lim.survey, lim.mag) == ("o", "ATLAS", 19.53)
+    assert (first.band, first.survey, first.mag, first.mag_err) == ("g", "ZTF", 18.1, 0.02)
+    assert first.mjd == pytest.approx(Time("2025-11-28T10:07:08.003", scale="utc").mjd)
+    assert {p.band for p in kn.photometry} == {"o", "g", "r", "z"}
+    assert kn.kn_score is None and rec["scores"] == {"Type II": 0.9}
+    assert rec["crossmatch"][0]["ref_ID"] == "S251117bs" and not rec["test"]
+
+
+def test_boom_notice_stored_merged_and_matched(tmp_path):
+    from raven_kn.boom import handle_boom_alert
+    store = AlertStore(tmp_path)
+    d = json.loads((SCHEMA / "gcn.notices.boom.alert.example.json").read_text())
+    tg = d["data"]["targets"][0]
+    tg["classification_scores"]["Kilonova"] = 0.7
+    # a GRB 100 s before the first detection, at the position of the transient
+    first = Time("2025-11-28T10:07:08.003", scale="utc")
+    handle_grb_notice({"trigger_time": (first - 100 * u.s).isot + "Z", "ra": tg["ra"], "dec": tg["dec"],
+                       "ra_dec_error": 0.5, "instrument": "BAT", "id": "GRB-x"}, store)
+    assert handle_boom_alert({**d, "alert_tense": "test"}, store) == [] and store.transients() == []
+    assert handle_boom_alert(d, store) == ["ZTF25acffkdr"]
+    kn = store.transients()[0]
+    assert kn.source == "BOOM GCN notice" and kn.kn_score == 0.7 and len(kn.photometry) == 7
+    assert kn.grb is not None and kn.grb.graceid == "GRB-x"          # matched by RAVEN-KN's own rule
+    assert "cross-matched with GW LVK S251117bs" in kn.notes and "Type II 0.9" in kn.notes
+    # the same notice again, times rounded differently, and one new point
+    for r in d["data"]["photometry"]:
+        r["observation_start"] = r["observation_start"][:19] + "Z"
+    d["data"]["photometry"].append({"event_name": "ZTF25acffkdr", "observation_start": "2025-12-01T09:00:00Z",
+                                    "instrument": "ZTF", "filter": "ztfg", "mag": 18.4, "mag_error": 0.05})
+    assert handle_boom_alert(d, store) == ["ZTF25acffkdr"]
+    kn = store.transients()[0]
+    assert len(kn.photometry) == 8 and kn.notes.count("BOOM:") == 1 and kn.grb.graceid == "GRB-x"
+
+
+def test_listen_leaves_out_topics_the_broker_does_not_have():
+    from types import SimpleNamespace
+    from raven_kn.listener import _topics_on_broker
+
+    class C:
+        def __init__(self, topics):
+            self.t = topics
+
+        def list_topics(self, timeout):
+            if self.t is None:
+                raise RuntimeError("no broker")
+            return SimpleNamespace(topics={t: None for t in self.t})
+    want = ["igwn.gwalert", "gcn.notices.km3net.alert"]
+    assert _topics_on_broker(C(["igwn.gwalert", "other"]), want) == ["igwn.gwalert"]
+    assert _topics_on_broker(C(None), want) == want and _topics_on_broker(C([]), want) == want

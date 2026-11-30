@@ -19,7 +19,8 @@ Four kinds of alerts and the GCN Circulars arrive as live streams; the rest is l
 | Kilonova candidates, ZTF | new candidate or new photometry, Fink kilonova score | Fink Kafka livestream: `fink_kn_candidates_ztf`, `fink_early_kn_candidates_ztf`, `fink_rate_based_kn_candidates_ztf` | `raven-kn fink-listen --survey ztf` |
 | Transient candidates, Rubin | new candidate or new photometry (no kilonova score) | Fink Kafka livestream; no kilonova topic yet, closest are `fink_fast_transient_gvom_lsst` and `fink_extragalactic_new_candidate_lsst` | `raven-kn fink-listen --survey lsst --topics ...` |
 | GRB and X-ray notices | prompt-emission time and position | GCN Kafka: Fermi-GBM (flight, ground, final positions), Swift-BAT (GUANO, on-board positions), SVOM-ECLAIRs, Einstein Probe WXT; Swift-XRT and SVOM-MXT afterglow positions, which replace the position of their burst | `raven-kn listen` |
-| Neutrino alerts | arrival time and position | GCN Kafka: IceCube gold / bronze track alerts | `raven-kn listen` |
+| Transient candidates, BOOM / Babamul | ZTF or Rubin fast transient cross-matched by BOOM with a GW alert or a GRB, with its photometry | GCN Kafka: `gcn.notices.boom.alert` | `raven-kn listen` |
+| Neutrino alerts | arrival time and position | GCN Kafka: IceCube gold / bronze track alerts; KM3NeT alerts once GCN distributes them | `raven-kn listen` |
 | GW alerts | merger time, sky map, distance, FAR | GCN Kafka: LVK `igwn.gwalert` (preliminary, initial, update, retraction) | `raven-kn listen` |
 | GCN Circulars | for each stored alert, the follow-up reported by observers: bands, optical detection or upper limits, redshift | GCN Kafka: `gcn.circulars` | `raven-kn listen` |
 

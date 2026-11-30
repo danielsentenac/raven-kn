@@ -22,6 +22,8 @@ optical transients, whose merger-time windows are hours to days long:
   after the burst);
 * an optical transient added later (from a broker, a circular, by hand) is
   matched against the GW alerts already received;
+* BOOM / Babamul notices (``gcn.notices.boom.alert``): each target becomes
+  or updates an optical transient of the store (:mod:`raven_kn.boom`);
 * GCN Circulars (``gcn.circulars``): each one is linked to the alerts of the
   store it is about and labelled (optical detection or upper limits, X-ray,
   radio...), which tells whether an alert was followed up
@@ -78,7 +80,14 @@ XRAY_FOLLOWUP = {"Swift-XRT": "Swift-BAT", "SVOM-MXT": "SVOM-ECLAIRs"}
 # IceCube gold/bronze track alerts, unified JSON schema (checked against the live
 # broker, 2026-11-10); the same alerts also come as classic VOEvents
 # (gcn.classic.voevent.ICECUBE_ASTROTRACK_GOLD / _BRONZE), which parse too.
-NU_TOPICS = ("gcn.notices.icecube.gold_bronze_track_alerts",)
+# KM3NeT (ARCA / ORCA high-energy and multiplet alerts): same neutrino schema. The
+# topic name is that of GCN's KM3NeT page, still unpublished ("onboarding") on
+# 2026-11-30 and not checked against the live broker; listen() leaves a topic out
+# until the broker has it.
+NU_TOPICS = ("gcn.notices.icecube.gold_bronze_track_alerts", "gcn.notices.km3net.alert")
+# Optical transients published as GCN notices: BOOM / Babamul (raven_kn.boom)
+OPTICAL_TOPICS = ("gcn.notices.boom.alert",)
+TOPIC_CHECK_S = 3600.0      # how often a topic the broker does not have is looked for again
 GBM_SYS_ERR_DEG = 3.7       # GBM systematic localisation error (Connaughton et al. 2015, core)
 MAX_FLAT_ORDER = 9          # flattened GW maps: nside 512
 
@@ -271,11 +280,16 @@ def parse_grb_notice(msg: dict | bytes | str) -> dict[str, Any]:
 
 
 def parse_neutrino_notice(msg: dict | bytes | str) -> dict[str, Any]:
-    """IceCube track alert: unified JSON (``gold_bronze_track_alerts``:
-    ``trigger_time``, ``ra``, ``dec``, ``ra_dec_error`` at
-    ``containment_probability`` 0.9, ``p_astro``, ``far`` in Hz) or classic
-    VOEvent (``ICECUBE_ASTROTRACK_*``: ISOTime, C1/C2, Error2Radius (90 %),
-    ``signalness``, ``FAR`` in yr^-1)."""
+    """Neutrino alert. IceCube track: unified JSON
+    (``gold_bronze_track_alerts``: ``trigger_time``, ``ra``, ``dec``,
+    ``ra_dec_error`` at ``containment_probability`` 0.9, ``p_astro``, ``far``
+    in Hz) or classic VOEvent (``ICECUBE_ASTROTRACK_*``: ISOTime, C1/C2,
+    Error2Radius (90 %), ``signalness``, ``FAR`` in yr^-1). KM3NeT
+    (``gcn.notices.km3net.alert``): the same JSON fields, ``event_name`` a
+    string, no ``p_astro``, ``ra_dec_error`` at 90 % (the schema default; the
+    50 % radius is ``src_error_50``); for a multiplet, the time and position
+    of the alert, not of its events. A notice with ``alert_tense`` "test" is
+    a test."""
     if isinstance(msg, (bytes, str)):
         text = msg.decode() if isinstance(msg, bytes) else msg
         if text.lstrip().startswith("<"):
@@ -315,7 +329,8 @@ def parse_neutrino_notice(msg: dict | bytes | str) -> dict[str, Any]:
                 event_name=name, ra=msg.get("ra"), dec=msg.get("dec"),
                 err_deg=float(err) if err is not None else None,
                 p_astro=msg.get("p_astro"), far_hz=msg.get("far")),
-            "role": "test" if "test" in str(msg.get("$schema", "")) else None,
+            "role": "test" if ("test" in str(msg.get("$schema", ""))
+                               or msg.get("alert_tense") == "test") else None,
             "alert_type": msg.get("alert_type", "")}
 
 
@@ -684,7 +699,7 @@ def _attach_nu(kn: OpticalTransient, n: dict, sep: float, how: str) -> None:
 def handle_neutrino_notice(msg: dict | bytes | str, store: AlertStore,
                            max_lead_days: float = 3.0, min_err_deg: float = 0.0,
                            err_scale: float = 1.4) -> list[str]:
-    """Attach an IceCube track alert to optical transients within ``err_scale`` x its
+    """Attach a neutrino alert (IceCube track, KM3NeT) to optical transients within ``err_scale`` x its
     90 % radius (x1.4: about 99 % for a 2D Gaussian, as the GRB rule) whose
     first detection follows it by < ``max_lead_days``; their window becomes
     +-500 s around the neutrino (unless a GRB gives a tighter one). The
@@ -816,9 +831,19 @@ def add_optical(kn: OpticalTransient, store: AlertStore, now_gps: Optional[float
 # Kafka loop
 # --------------------------------------------------------------------------
 
+def _topics_on_broker(consumer, topics: list[str]) -> list[str]:
+    """Those of ``topics`` the broker has; all of them if it cannot be asked."""
+    try:
+        known = set(consumer.list_topics(timeout=30).topics)
+    except Exception as e:
+        log.warning("topic list not read (%s): subscribing to all", e)
+        return list(topics)
+    return [t for t in topics if t in known] if known else list(topics)
+
+
 def listen(store: AlertStore, client_id: str, client_secret: str,
            grb_topics: Iterable[str] = GRB_TOPICS, nu_topics: Iterable[str] = NU_TOPICS,
-           domain: Optional[str] = None,
+           optical_topics: Iterable[str] = OPTICAL_TOPICS, domain: Optional[str] = None,
            on_result: Optional[Callable[[dict], None]] = None, group_id: Optional[str] = "raven-kn",
            include_mock: bool = False, circulars: bool = True, **coinc_kw) -> None:
     """Consume GCN Kafka forever (``gcn_kafka.Consumer``). With a fixed
@@ -826,20 +851,42 @@ def listen(store: AlertStore, client_id: str, client_secret: str,
     (messages that arrived while it was down are processed); ``None`` gives a
     new group each time (latest messages only). Mock superevents are skipped
     unless ``include_mock``. GCN Circulars are read unless ``circulars`` is
-    false."""
+    false. A topic the broker does not have (announced, not yet opened) is
+    left out, written in the journal, and looked for again every hour."""
+    import time
     from gcn_kafka import Consumer
+    from .boom import handle_boom_alert
     from .circulars import CIRCULARS_TOPIC, handle_circular
     kw = {"domain": domain} if domain else {}
     if group_id:
         kw["config"] = {"group.id": group_id}
     consumer = Consumer(client_id=client_id, client_secret=client_secret, **kw)
-    nu_topics = tuple(nu_topics)
-    topics = [GW_TOPIC, *grb_topics, *nu_topics, *([CIRCULARS_TOPIC] if circulars else [])]
+    nu_topics, optical_topics = tuple(nu_topics), tuple(optical_topics)
+    wanted = [GW_TOPIC, *grb_topics, *nu_topics, *optical_topics,
+              *([CIRCULARS_TOPIC] if circulars else [])]
+    topics = _topics_on_broker(consumer, wanted)
     consumer.subscribe(topics)
     log.info("listening to %s", ", ".join(topics))
     hb = Heartbeat(store.root, store.journal.source, store.journal, topics)
+    missing = [t for t in wanted if t not in topics]
+    if missing:
+        log.warning("not on the broker, left out: %s", ", ".join(missing))
+        store.journal.log("topics_missing", "topics not on the broker, left out: "
+                          + ", ".join(missing), level="warning", topics=missing)
+    checked = time.monotonic()
     while True:
         hb.tick()
+        if missing and time.monotonic() - checked > TOPIC_CHECK_S:
+            checked = time.monotonic()
+            found = _topics_on_broker(consumer, missing)
+            if found:
+                topics = [t for t in wanted if t in topics or t in found]
+                missing = [t for t in wanted if t not in topics]
+                consumer.subscribe(topics)
+                hb.state["topics"] = list(topics)
+                log.info("now on the broker, subscribed: %s", ", ".join(found))
+                store.journal.log("topics_added", "topics now on the broker, subscribed: "
+                                  + ", ".join(found), topics=found)
         for message in consumer.consume(timeout=1):
             if message.error():
                 log.warning("kafka: %s", message.error())
@@ -857,6 +904,9 @@ def listen(store: AlertStore, client_id: str, client_secret: str,
                 elif message.topic() in nu_topics:
                     for name in handle_neutrino_notice(message.value(), store):
                         log.info("neutrino attached to %s", name)
+                elif message.topic() in optical_topics:
+                    for name in handle_boom_alert(message.value(), store, **coinc_kw):
+                        log.info("BOOM notice: %s stored", name)
                 else:
                     for name in handle_grb_notice(message.value(), store):
                         log.info("GRB attached to %s", name)
