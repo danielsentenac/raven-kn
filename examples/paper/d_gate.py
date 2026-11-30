@@ -169,6 +169,8 @@ def cmd_report(out: Path):
     recs = [json.loads(p.read_text()) for p in sorted((out / "objects").glob("*.json"))]
     bad = [r for r in recs if r.get("error")]
     recs = [r for r in recs if not r.get("error")]
+    for r in recs:                                  # Fink writes "nan" where it found no TNS type
+        r["tns"] = [x for x in r["tns"] if str(x).lower() not in ("nan", "none", "")]
     years = sorted({r["year"] for r in recs})
     lines = ["| Year | Objects | With a distance | Within 500 Mpc | Pass: score | Pass: light curve | Pass (any) | "
              "Pass and within reach |", "|---|---|---|---|---|---|---|---|"]
