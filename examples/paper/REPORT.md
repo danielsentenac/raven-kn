@@ -4,16 +4,26 @@ Blocks A, C and D of the plan (`TODO.md`, "Runs for a publication") have run on 
 HTCondor queue any more: 821 jobs ended with return value 0, none failed, none was held. The reports as
 written by the scripts are in `results/`. Blocks A bis, F and B are not started.
 
-## To check first
+## Checked on 2026-12-01
 
-**Block A, distance column.** The number of injections found with the circular polarisation and the
-distance prior is the same as with the circular polarisation alone in every SNR bin (113 of 200 in
-total), although the background of the distance runs is much lower (loudest off-source trial: median
-5.33 against 6.24). Either the distance prior brings nothing with this definition of "found", or `collect`
-in `a_inject.py` compares the distance runs with the wrong background or the wrong statistic. Not looked
-at yet; the table of block A should not be used before this is understood. Where to look:
-`~/raven_kn_paper/runs_a/results.json` on CIT (one record per injection and mode) and the `collect`
-function.
+**Block A, distance column.** It is right: `collect` compares each distance run with the background of
+its own distance bin and with the same statistic. Injection by injection (`runs_a/results.json`, 200
+inside the priors): 113 found in both configurations, 87 missed in both, none found in one only; where
+both runs have a candidate they keep the same one in 131 of 134 cases (same time, same coherent SNR; the
+other three 0.5 to 3 ms apart). The statistic of the injection drops with that of its background (s00 i06:
+6.18 against 6.62 circular, 5.64 against 6.14 with the distance prior). With a narrow distance bin and a
+viewing angle below 30 degrees the marginalised likelihood is nearly a monotone function of the circular
+coherent SNR: it rescales the values and does not reorder the candidates, so a comparison of ranks with
+the off-source trials of the same site cannot change. The lower background is this rescaling, not a gain.
+The distance prior, as tested here, brings nothing beyond the inclination prior.
+
+**Loud injections missed.** 9 injections inside the priors with an optimal network SNR of 8 or more are
+not found (s02 i00 and i03, s03 i00, s06 i02 and i03, s07 i02 and i03, s12 i02 and i03). In all of them
+the SNR is nearly all in L1 (7 to 9.7), with H1 at 2.8 to 5.3 and Virgo below 2; in 6 of the 9 no
+candidate is left in the window. The search keeps a candidate only where two detectors exceed 4
+(`coinc_threshold`), which would explain them; not verified run by run. If so, the misses above SNR 8
+come from this requirement and not from the priors, and the optimal network SNR is not the right axis
+for such signals.
 
 ## Block A: weak signals and the EM priors
 
@@ -107,7 +117,9 @@ Service on olserver134: listener, Fink ZTF, serve and launcher run the code of `
 
 ## Next
 
-1. Understand the identical circular and distance columns of block A (above).
+1. Block A: confirm that the 9 loud injections missed are lost to the two-detector requirement (rerun
+   one with `coinc_threshold` at 0); a test in which the distance prior could matter (a wide inclination
+   prior, or a comparison across sites or templates of different sensitivity).
 2. Block C: why the joint FAR is 6 to 50 times too conservative.
 3. Block D: the 24 objects not read; a version of the test without Fink's score.
 4. Blocks not started: A bis (parameter estimation on about 20 injections), F (redshift prior),

@@ -38,6 +38,9 @@ the targeted GW search and the parameter estimation of its candidate.
      injections of weak signals at the prior distance;
    - samples and intervals give the same result on GW170817 (29.76 and 29.79, empty background): the
      injections above are also what would tell them apart;
+   - block A (2026-12-01): with a narrow distance bin and a viewing angle below 30°, the statistic ranks
+     the candidates as the circular one does, and finds the same 113 of 200 injections; a gain, if any,
+     needs a wide inclination prior or a comparison across sensitivities;
    - decide whether the distance prior becomes automatic when the distance comes from a spectroscopic
      redshift.
 3. Sub-solar-mass O4c events: the polarisation runs are finished on CIT (`~/raven_kn_ssm_o4c`). Their
@@ -53,7 +56,7 @@ on CIT (`~/raven_kn_paper`, scripts in `examples/paper/`).
 |---|---|---|---|
 | C. Simulated coincidences | do true kilonova + GW pairs pass the joint FAR, how many chance pairs do, is the FAR calibrated | LVK observing scenarios, Zenodo 10.5281/zenodo.18709319 (BAYESTAR multi-order maps, true parameters; 281 BNS in O4-HLV, 530 in O5a-HLV) and the 172 windows of `examples/injections` | done 2026-12-01, see `examples/paper/REPORT.md`: 0.88 of true pairs below one per month, 0.014 of chance pairs; joint FAR 6 to 50 times too conservative |
 | D. Contamination of the kilonova test | how many non-kilonovae pass it per month, and how many simulated kilonovae do | Fink ZTF archive, class "Kilonova candidate": 876 objects, 2020-2026, with Fink's TNS types | done: 133 of 852 pass (129 by Fink's score), 21 within reach, 3 per year; simulated kilonovae: 64 of 86 pass (light curve alone) |
-| A. Weak signals | do the EM priors recover signals a search without them misses | GWOSC O2, August 2017: 366 h with three detectors (1225 sub-segments of 1024 s); to download on CIT (185 GB) | done on 20 sites, 240 injections (`a_inject.py`): 107 of 200 found free, 113 circular; the distance column equals the circular one, to check before use |
+| A. Weak signals | do the EM priors recover signals a search without them misses | GWOSC O2, August 2017: 366 h with three detectors (1225 sub-segments of 1024 s); to download on CIT (185 GB) | done on 20 sites, 240 injections (`a_inject.py`): 107 of 200 found free, 113 circular, 113 with the distance prior. The distance column is right (checked 2026-12-01, `examples/paper/REPORT.md`): the statistic only rescales the circular one, same candidates, no gain. 9 injections above SNR 8 missed, nearly all their SNR in L1: the two-detector requirement, to confirm |
 | A bis. Parameter estimation | samples against intervals; bias at the edge of the distance prior | same, about 20 of the injections of A | after A |
 | F. Redshift prior | detector-frame chirp-mass range, in practice | same, about 20 injections at z = 0.05-0.1 | with A |
 | B. Long windows | what a window of days costs, and whether the p-value stays calibrated | GWOSC O4b (O2 has only 25 days with Virgo): 91.6 days with three detectors, 114 with H1 and L1; windows with two detectors or more | after A; 35 h, 83 h and 130 h, about ten each |
