@@ -107,6 +107,9 @@ def main(argv=None):
                    help="coherent statistic: rank candidates by the likelihood marginalised over the "
                         "request's EM distance and inclination prior (or --distance-range)")
     g.add_argument("--distance-range", help="EM luminosity distance interval in Mpc, as lo,hi")
+    g.add_argument("--coinc-threshold", type=float, default=None,
+                   help="a candidate needs two detectors above this SNR (default 4; 0: one detector "
+                        "is enough)")
     g.add_argument("--pe", choices=["em", "gw", "both"],
                    help="after the search, Bilby parameter estimation of the loudest candidate at the "
                         "EM sky position: em = EM distance and inclination priors, gw = distance "
@@ -517,6 +520,8 @@ def main(argv=None):
             kw["distance_range_mpc"] = tuple(float(x) for x in args.distance_range.split(","))
         if args.polarisation:
             kw["polarisation"] = args.polarisation
+        if args.coinc_threshold is not None:
+            kw["coinc_threshold"] = args.coinc_threshold
         if args.request:
             cfg = TargetedSearchConfig.from_request(args.request, **kw)
         else:

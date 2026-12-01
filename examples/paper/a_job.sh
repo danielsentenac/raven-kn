@@ -1,5 +1,5 @@
 #!/bin/bash
-#   a_job.sh <site> <bg|inj> <free|circular|distance> <bin> <injection|->  H1.gwf L1.gwf V1.gwf
+#   a_job.sh <site> <bg|inj> <free|circular|distance> <bin> <injection|->  H1.gwf L1.gwf V1.gwf [coinc]
 # Runs in the job's scratch directory with raven_kn, the request of the bin, the injection file
 # (inj) and the three frames of the site. bg: 100 off-source trials, no injection;
 # inj: the injection alone, no off-source trial (compared with the background by a_inject.py collect).
@@ -20,6 +20,10 @@ if [ "$KIND" = bg ]; then
     EXTRA="--n-offsource 100 --label bg_${CFG}_b${BIN}"
 else
     EXTRA="--n-offsource 0 --injection $INJ.json --label inj_${INJ}_${CFG}"
+fi
+# a ninth argument sets the two-detector requirement (--coinc-threshold; 0: off) and is added to the label
+if [ -n "$9" ]; then
+    OPT="$OPT --coinc-threshold $9"; EXTRA="${EXTRA}_coinc$9"
 fi
 # the chirp-mass range is also given here: a version of the command line before 2026-11-30 ignored
 # that of the request and searched 1.0-1.5

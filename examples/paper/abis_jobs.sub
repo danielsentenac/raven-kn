@@ -1,0 +1,24 @@
+# Block A bis: three parameter estimations per injection, one job per line of runs_abis/queue.txt.
+# Submit from ~/raven_kn_paper.
+universe              = vanilla
+executable            = paper/abis_job.sh
+arguments             = $(tag) $(mode) $(H) $(L) $(V)
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+request_cpus          = 8
+request_memory        = 8 GB
+request_disk          = 3 GB
++DESIRED_Sites        = "LIGO-CIT"
++flock_local          = True
+MY.POOLS              = "IGWN,CIT"
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT
+D                     = runs_abis/$(tag)
+O                     = $(label)_pe_$(pe)
+transfer_input_files  = raven_kn, $(D)/req.json, $(D)/inj.json, $(D)/cand.json, $(D)/samples, runs_a/frames/$(H), runs_a/frames/$(L), runs_a/frames/$(V)
+transfer_output_files = $(O)_pe_summary.json, $(O)_pe_samples.json
+transfer_output_remaps = "$(O)_pe_summary.json = $(D)/$(O)_pe_summary.json; $(O)_pe_samples.json = $(D)/$(O)_pe_samples.json"
+output                = logs/abis/$(tag)_$(mode).out
+error                 = logs/abis/$(tag)_$(mode).err
+log                   = logs/abis_jobs.log
+queue tag, mode, pe, label, H, L, V from runs_abis/queue.txt
