@@ -1,0 +1,23 @@
+# Block B: one job per chunk of 4096 s, one line of runs_b/queue.txt each. Submit from ~/raven_kn_paper.
+# A pilot: condor_submit QUEUE=runs_b/queue_pilot.txt paper/b_jobs.sub
+# The frames are the last field of a line: it keeps the commas between them.
+universe              = vanilla
+executable            = paper/b_job.sh
+arguments             = $(win) $(tag) $(a) $(b) $(ra) $(dec)
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+request_cpus          = 8
+request_memory        = 16 GB
+request_disk          = 4 GB
++DESIRED_Sites        = "LIGO-CIT"
++flock_local          = True
+MY.POOLS              = "IGWN,CIT"
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT
+transfer_input_files  = raven_kn, runs_b/manifests/$(win).json, $(frames)
+transfer_output_files = $(tag)_targeted_result.json
+transfer_output_remaps = "$(tag)_targeted_result.json = runs_b/results/$(tag)_targeted_result.json"
+output                = logs/b/$(tag).out
+error                 = logs/b/$(tag).err
+log                   = logs/b_jobs.log
+queue win, tag, a, b, ra, dec, frames from $(QUEUE:runs_b/queue.txt)

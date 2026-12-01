@@ -48,6 +48,23 @@ the targeted GW search and the parameter estimation of its candidate.
 
 ## Runs for a publication (plan of 2026-11-30)
 
+**What the paper shows** (stated 2026-12-01): how a targeted search for the gravitational waves of a
+kilonova, triggered by an EM pipeline like RAVEN-KN, improves the detectability of binary neutron stars.
+
+| Step of the argument | What has to be shown | Block |
+|---|---|---|
+| 1. The EM pipeline gives usable triggers | kilonova candidates at a manageable rate, with a position and a time window | D |
+| 2. A long window is affordable and its p-value honest | cost and calibration of a search over hours to days | B |
+| 3. The targeted search finds signals the all-sky searches would not alert on | efficiency against distance, compared with the alert thresholds | G: the headline |
+| 4. The kilonova and the GW candidate found together are significant | joint FAR of the two | C |
+
+Not on that chain, a section on what the EM priors add: A (the case with a GRB: 6 s window), A bis
+(measurement of a signal once found), F (redshift prior).
+
+Missing from the chain: the kilonova has to be seen for the trigger to exist. The gain counts only where
+a survey still detects the kilonova and the all-sky searches no longer detect the merger; the number of
+such mergers per year is computed by no block yet (the simulated mergers and kilonovae of C can give it).
+
 What the LVK low-latency paper (arXiv:2308.04545) and RAVEN do for GRBs and neutrinos, RAVEN-KN does for
 optical transients with windows of hours to days, and in the reverse direction. All runs on public data,
 on CIT (`~/raven_kn_paper`, scripts in `examples/paper/`).
@@ -60,6 +77,12 @@ on CIT (`~/raven_kn_paper`, scripts in `examples/paper/`).
 | A bis. Parameter estimation | samples against intervals; bias at the edge of the distance prior | same, about 20 of the injections of A | after A |
 | F. Redshift prior | detector-frame chirp-mass range, in practice | same, about 20 injections at z = 0.05-0.1 | with A |
 | B. Long windows | what a window of days costs, and whether the p-value stays calibrated | GWOSC O4b (O2 has only 25 days with Virgo): 91.6 days with three detectors, 114 with H1 and L1; windows with two detectors or more | after A; 35 h, 83 h and 130 h, about ten each |
+| G. Reach beyond the horizon | how much farther than an all-sky search the targeted search of a kilonova finds a signal, in a window of hours to days | the O4b windows of B (downloaded): signals added at a range of distances in windows of 35 h, 83 h and 130 h, found or not by the p-value of the whole window | not started; added 2026-12-01. One search strategy, that of a kilonova, the same as in B: coherent statistic, chirp mass 1.0 to 1.5, window of hours to days. Each signal is given the SNR and the FAR of the targeted search, and these are compared with what the all-sky searches (coincident, not specific to kilonovae) need for an alert: FAR below two per day, or one per seven months for a significant one (Public Alerts User Guide); in the public O4 catalogue half of the events reach the second at a network SNR of 9.5 to 10. A measures the gain of the EM priors in a 6 s window and a narrow chirp-mass range only; B measures the cost of a long window on noise only |
+
+Strategy of the targeted search: one, chosen for a kilonova, in every block that is compared with another
+(B and G; A is the exception, with its 6 s window and narrow chirp-mass range, and tests the priors alone).
+The all-sky searches are compared with as they are, by SNR and FAR, not imitated. Still to decide for that
+strategy: whether a candidate needs two detectors above SNR 4 (it loses signals seen mostly in one detector).
 
 Known limits: a window of days is never fully observed (median three-detector coverage 31 % in O4b,
 longest stretch 12.9 h); one real event (GW170817); the simulated BNS are farther (median 281 Mpc in O4)

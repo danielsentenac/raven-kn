@@ -122,5 +122,7 @@ Service on olserver134: listener, Fink ZTF, serve and launcher run the code of `
    prior, or a comparison across sites or templates of different sensitivity).
 2. Block C: why the joint FAR is 6 to 50 times too conservative.
 3. Block D: the 24 objects not read; a version of the test without Fink's score.
-4. Blocks not started: A bis (parameter estimation on about 20 injections), F (redshift prior),
-   B (long windows on O4b, two detectors or more; data to download).
+4. Running since 2026-12-01: A bis (60 parameter estimations of 20 injections, `runs_abis/`) and B (1473
+   jobs on 28 windows of O4b, `runs_b/`). Not started: F (redshift prior).
+5. Block G (added 2026-12-01, `TODO.md`): signals added in the long windows of B, to give the distance a
+   targeted search reaches beyond an all-sky one; no script yet.
