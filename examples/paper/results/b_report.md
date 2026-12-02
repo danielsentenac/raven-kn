@@ -51,3 +51,52 @@ Sub-segment p-values (uniform without a signal; the smallest possible is 1/(slid
 
 Window p-values, 28 windows: 0.214, 0.270, 0.355, 0.355, 0.384, 0.396, 0.434, 0.538, 0.546, 0.546, 0.585, 0.605, 0.605, 0.606, 0.651, 0.670, 0.670, 0.690, 0.693, 0.742, 0.778, 0.802, 0.803, 0.824, 0.850, 0.882, 0.934, 0.944.
 Below 0.1: 0 (expected 2.8); below 0.5: 7 (expected 14.0).
+
+## p-value of a window from its time slides
+
+Slide k over the whole window is one realisation of the window without a signal: no trials factor. Statistic of a sub-segment: its loudest candidate over the loudest of its own slides; of the window: the largest over its sub-segments. The smallest p-value is 1/201 whatever the length.
+
+| Window | length (h) | p from the slides | p with the trials factor | largest ratio | statistic there | statistic needed for p <= 0.01, median over the sub-segments (10 % to 90 %) |
+|---|---|---|---|---|---|---|
+| w00 | 35 | 0.468 | 0.606 | 0.99 | 37.87 | 10.7 (8.2 to 20.3) |
+| w01 | 83 | 0.383 | 0.651 | 1.01 | 11.23 | 8.6 (8.3 to 11.9) |
+| w02 | 130 | 0.269 | 0.850 | 1.03 | 7.91 | 8.7 (8.4 to 13.2) |
+| w03 | 35 | 0.542 | 0.546 | 0.99 | 7.58 | 8.5 (8.2 to 12.0) |
+| w04 | 83 | 0.104 | 0.605 | 1.04 | 7.99 | 8.6 (8.4 to 10.1) |
+| w05 | 130 | 0.100 | 0.802 | 1.05 | 8.02 | 8.7 (8.4 to 10.8) |
+| w06 | 35 | 0.219 | 0.355 | 1.01 | 8.73 | 8.3 (8.1 to 9.1) |
+| w07 | 83 | 0.229 | 0.693 | 1.02 | 12.14 | 8.9 (8.4 to 14.2) |
+| w08 | 130 | 0.060 | 0.778 | 1.06 | 8.20 | 8.6 (8.3 to 9.7) |
+| w09 | 35 | 0.179 | 0.396 | 1.01 | 11.23 | 8.6 (8.2 to 15.9) |
+| w10 | 83 | 0.204 | 0.384 | 1.02 | 8.00 | 8.5 (8.3 to 9.2) |
+| w12 | 35 | 0.259 | 0.270 | 1.00 | 7.64 | 8.4 (8.2 to 9.1) |
+| w13 | 83 | 0.448 | 0.538 | 1.01 | 7.75 | 9.4 (8.4 to 11.0) |
+| w14 | 130 | 0.085 | 0.803 | 1.05 | 9.14 | 8.6 (8.3 to 12.9) |
+| w15 | 35 | 0.692 | 0.670 | 0.99 | 7.61 | 8.7 (8.3 to 15.2) |
+| w16 | 83 | 0.149 | 0.670 | 1.04 | 7.84 | 8.8 (8.4 to 12.5) |
+| w17 | 130 | 0.900 | 0.944 | 0.99 | 8.00 | 9.2 (8.9 to 11.8) |
+| w18 | 35 | 0.607 | 0.585 | 0.99 | 8.04 | 8.5 (8.2 to 14.3) |
+| w19 | 83 | 0.269 | 0.355 | 1.01 | 21.57 | 8.5 (8.2 to 18.3) |
+| w21 | 35 | 0.836 | 0.434 | 0.97 | 7.51 | 8.7 (8.4 to 16.1) |
+| w22 | 83 | 0.577 | 0.546 | 0.99 | 7.67 | 8.8 (8.3 to 17.6) |
+| w23 | 130 | 0.015 | 0.824 | 1.08 | 8.27 | 8.7 (8.4 to 17.7) |
+| w24 | 35 | 0.333 | 0.214 | 0.97 | 7.67 | 8.1 (7.9 to 8.2) |
+| w25 | 83 | 0.910 | 0.882 | 0.99 | 7.76 | 8.7 (8.4 to 10.6) |
+| w26 | 130 | 0.249 | 0.742 | 1.03 | 9.60 | 8.9 (8.6 to 15.7) |
+| w27 | 35 | 0.582 | 0.934 | 0.99 | 131.52 | 8.7 (8.3 to 13.8) |
+| w28 | 83 | 0.498 | 0.605 | 1.00 | 7.67 | 8.7 (8.4 to 16.9) |
+| w29 | 130 | 0.025 | 0.690 | 1.07 | 9.50 | 8.9 (8.5 to 13.7) |
+
+28 windows: 0.015, 0.025, 0.060, 0.085, 0.100, 0.104, 0.149, 0.179, 0.204, 0.219, 0.229, 0.249, 0.259, 0.269, 0.269, 0.333, 0.383, 0.448, 0.468, 0.498, 0.542, 0.577, 0.582, 0.607, 0.692, 0.836, 0.900, 0.910.
+Below 0.1: 5 (expected 2.8); below 0.5: 20 (expected 14.0); median 0.27.
+
+Left out of these p-values, 4 sub-segments whose loudest candidate, loud in two detectors, was removed from its own slides and is then above them by construction; to look at:
+
+- w07, GPS 1402598883.69: statistic 21.97 (loudest slide 17.79), chirp mass 1.138, H1 9.6, L1 20.3, V1 2.6
+- w07, GPS 1402861295.36: statistic 16.49 (loudest slide 19.23), chirp mass 1.195, H1 13.8, L1 8.7, V1 2.6
+- w09, GPS 1404362119.79: statistic 9.50 (loudest slide 8.09), chirp mass 1.446, H1 7.4, L1 6.2, V1 1.8
+- w09, GPS 1404406472.14: statistic 13.85 (loudest slide 11.52), chirp mass 1.282, H1 10.5, L1 8.8, V1 2.9
+
+- 35 h: statistic needed for p <= 0.01, median over the windows 8.5 (from 8.1 to 10.7); ratio needed 1.07.
+- 83 h: statistic needed for p <= 0.01, median over the windows 8.7 (from 8.5 to 9.4); ratio needed 1.08.
+- 130 h: statistic needed for p <= 0.01, median over the windows 8.7 (from 8.6 to 9.2); ratio needed 1.10.

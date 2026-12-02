@@ -43,7 +43,7 @@ def _interped(x: np.ndarray, lo: float, hi: float, name: str, label: str, bins: 
 
 def em_priors(cfg: TargetedSearchConfig, mchirp: float, gps: float, em: bool = True,
               mchirp_frac: float = 0.02, q_min: float = 0.125, chi_max: float = 0.05,
-              dt: float = 0.1, d_max_mpc: Optional[float] = None):
+              dt: float = 0.1, d_max_mpc: Optional[float] = None, d_min_mpc: Optional[float] = None):
     """Bilby priors for a candidate of the search configured by ``cfg`` (which
     carries the EM priors of the request)."""
     import bilby
@@ -66,7 +66,11 @@ def em_priors(cfg: TargetedSearchConfig, mchirp: float, gps: float, em: bool = T
     p["geocent_time"] = Uniform(gps - dt, gps + dt, name="geocent_time")
     if not em:
         hi = d_max_mpc or (5 * cfg.distance_range_mpc[1] if cfg.distance_range_mpc else 500.0)
-        p["luminosity_distance"] = PowerLaw(2, 1.0, hi, name="luminosity_distance", unit="Mpc")
+        # not down to 1 Mpc: the error of the relative-binning likelihood away from its reference point
+        # grows as 1/d^2 (tens of thousands in ln L at 1 Mpc for a chirp mass 0.5 % off) and a weak
+        # signal does not keep the sampler out of there. Below hi / 20 lies 1e-4 of the prior volume.
+        lo = d_min_mpc or hi / 20.0
+        p["luminosity_distance"] = PowerLaw(2, lo, hi, name="luminosity_distance", unit="Mpc")
         p["theta_jn"] = Sine(name="theta_jn")
         return p
     if not cfg.distance_range_mpc:

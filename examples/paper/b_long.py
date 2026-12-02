@@ -152,6 +152,43 @@ def _clipped(segs, a, b):
     return [(max(x, a), min(y, b)) for x, y in segs if y > a and x < b]
 
 
+N_SLIDES, NOISE_FLOOR = 200, 5.0
+
+
+def window_slides(subs: list) -> dict:
+    """p-value of a whole window from its time slides, without a trials factor.
+
+    Slide k applied to every sub-segment is one realisation of the window without a signal. The
+    statistic of a sub-segment is its loudest candidate divided by the loudest of its own (other)
+    slides: above 1 for a signal, about 1 for a glitch, whose slides are as loud. The statistic of the
+    window is the largest over its sub-segments; its p-value is its rank among the same quantity of
+    the 200 slides. ``snr_for_p01``: per sub-segment, the on-source statistic that would bring the
+    window to p <= 0.01 (above all slides of the window but one)."""
+    full = [s for s in subs if len(s.get("background") or []) == N_SLIDES]
+    # a loud candidate seen in two detectors is removed from the slides of its sub-segment (hierarchical
+    # removal): it is then above them by construction. Such sub-segments are kept apart, as candidates
+    # to look at, and do not enter the p-value of the window.
+    removed = [s for s in full if "loudest removed" in s.get("notes", "")]
+    use = [s for s in full if "loudest removed" not in s.get("notes", "")]
+    if not use:
+        return {}
+    B = np.array([s["background"] for s in use], dtype=float)            # (sub-segments, slides)
+    on = np.array([s["loudest_rho_net"] for s in use], dtype=float)
+    top = np.sort(B, axis=1)[:, -2:]                                      # second largest, largest
+    others = np.where(B >= top[:, 1:2], top[:, 0:1], top[:, 1:2])          # loudest of the other slides
+    r_bg = (B / np.maximum(others, NOISE_FLOOR)).max(axis=0)              # one value per slide
+    scale = np.maximum(top[:, 1], NOISE_FLOOR)
+    r_on = on / scale
+    k = int(np.argmax(r_on))
+    r_need = np.sort(r_bg)[-2]
+    return {"p_window_slides": float((np.sum(r_bg >= r_on[k]) + 1) / (N_SLIDES + 1)), "ratio": float(r_on[k]),
+            "ratio_statistic": float(on[k]), "ratio_gps": use[k]["loudest_gps"],
+            "ratio_for_p01": float(r_need), "snr_for_p01": [float(x) for x in np.percentile(r_need * scale, [10, 50, 90])],
+            "slide_ratios": [float(x) for x in np.sort(r_bg)[-3:]], "subsegments_used": len(use),
+            "removed": [{"gps": s["loudest_gps"], "statistic": s["loudest_rho_net"], "loudest_slide": max(s["background"]),
+                         "mchirp": s["loudest_mchirp"], "rho_ifo": s["loudest_rho_ifo"]} for s in removed]}
+
+
 def cmd_collect(out: Path, logs: Path):
     """Per window: time searched, loudest candidate, p-value over its sub-segments with the trials
     factor (as ``raven_kn.targeted.search.merge_results``), cost. Over all sub-segments: is the
@@ -185,7 +222,7 @@ def cmd_collect(out: Path, logs: Path):
                      "p_window": float(1 - (1 - min(ps)) ** len(ps)) if ps else None,
                      "loudest": best["loudest_rho_net"] if best else None,
                      "loudest_gps": best["loudest_gps"] if best else None,
-                     "core_hours": wall * 8 / 3600})
+                     "core_hours": wall * 8 / 3600, **window_slides(valid)})
         subs_all += [(len(s["ifos"]), s["p_value"], len(s["background"])) for s in valid]
     (out / "results.json").write_text(json.dumps(rows, indent=1))
     done = [r for r in rows if r["subsegments"]]
@@ -217,6 +254,36 @@ def cmd_collect(out: Path, logs: Path):
         t += ["", f"Window p-values, {len(pw)} windows: " + ", ".join(f"{x:.3f}" for x in sorted(pw)) + ".",
               f"Below 0.1: {int(np.sum(pw <= 0.1))} (expected {0.1 * len(pw):.1f}); below 0.5: {int(np.sum(pw <= 0.5))} "
               f"(expected {0.5 * len(pw):.1f})."]
+    ws = [r for r in done if "p_window_slides" in r]
+    if ws:
+        pv = np.array([r["p_window_slides"] for r in ws])
+        t += ["", "## p-value of a window from its time slides", "",
+              "Slide k over the whole window is one realisation of the window without a signal: no trials factor. "
+              "Statistic of a sub-segment: its loudest candidate over the loudest of its own slides; of the window: "
+              "the largest over its sub-segments. The smallest p-value is 1/201 whatever the length.", "",
+              "| Window | length (h) | p from the slides | p with the trials factor | largest ratio | statistic there | "
+              "statistic needed for p <= 0.01, median over the sub-segments (10 % to 90 %) |", "|---|---|---|---|---|---|---|"]
+        for r in ws:
+            a, b, c = r["snr_for_p01"]
+            t.append(f"| {r['id']} | {r['hours']:.0f} | {r['p_window_slides']:.3f} | {r['p_window']:.3f} | {r['ratio']:.2f} | "
+                     f"{r['ratio_statistic']:.2f} | {b:.1f} ({a:.1f} to {c:.1f}) |")
+        t += ["", f"{len(pv)} windows: " + ", ".join(f"{x:.3f}" for x in sorted(pv)) + ".",
+              f"Below 0.1: {int(np.sum(pv <= 0.1))} (expected {0.1 * len(pv):.1f}); below 0.5: {int(np.sum(pv <= 0.5))} "
+              f"(expected {0.5 * len(pv):.1f}); median {np.median(pv):.2f}."]
+        rem = [(r["id"], x) for r in ws for x in r["removed"]]
+        if rem:
+            t += ["", f"Left out of these p-values, {len(rem)} sub-segments whose loudest candidate, loud in two detectors, "
+                  "was removed from its own slides and is then above them by construction; to look at:", ""]
+            t += [f"- {w}, GPS {x['gps']:.2f}: statistic {x['statistic']:.2f} (loudest slide {x['loudest_slide']:.2f}), chirp mass "
+                  f"{x['mchirp']:.3f}, " + ", ".join(f"{i} {v:.1f}" for i, v in x["rho_ifo"].items()) for w, x in rem]
+            t.append("")
+        for hours in LENGTHS_H:
+            rs = [r for r in ws if r["hours"] == hours]
+            if rs:
+                t.append(f"- {hours:.0f} h: statistic needed for p <= 0.01, median over the windows "
+                         f"{np.median([r['snr_for_p01'][1] for r in rs]):.1f} "
+                         f"(from {min(r['snr_for_p01'][1] for r in rs):.1f} to {max(r['snr_for_p01'][1] for r in rs):.1f}); "
+                         f"ratio needed {np.median([r['ratio_for_p01'] for r in rs]):.2f}.")
     (out / "report.md").write_text("\n".join(t) + "\n")
     print("\n".join(t))
 

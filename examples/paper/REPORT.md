@@ -110,6 +110,21 @@ detector and are not searched. 1473 jobs of 4096 s; 717 other chunks have fewer 
   cannot be given a small p-value.
 - The extrapolated p-value does not solve it as it is: 6 sub-segments have one below 1e-4 for 0.5
   expected, 3 below 1e-6, all noise. It overstates the significance in the tail.
+- **A p-value of the window from its slides solves it** (`b_long.py collect`, no new run). Slide k applied
+  to every sub-segment is one realisation of the whole window without a signal, so no trials factor is
+  needed. Statistic of a sub-segment: its loudest candidate over the loudest of its own slides (above 1 for
+  a signal, about 1 for a glitch, whose slides are as loud); of the window: the largest over its
+  sub-segments. Its floor is 1/201 whatever the length. On the 28 windows: 5 below 0.1 (2.8 expected), 20
+  below 0.5 (14 expected), median 0.27: skewed to small values, by a factor of about 1.5, cause not found
+  (in the sub-segments the on-source is above all its slides 31 times for 24 expected).
+- **What a long window costs in SNR**: to reach p <= 0.01 a candidate needs a statistic of 8.5 in a window
+  of 35 h and 8.7 at 83 h and 130 h (medians; 1.07 to 1.10 times the loudest slide of its sub-segment).
+  The length hardly matters. In a glitchy sub-segment (one in ten) it needs 10 to 18.
+- 4 sub-segments are left out of these p-values: their loudest candidate, loud in H1 and L1, was removed
+  from its own slides (hierarchical removal) and is then above them by construction. Statistics 22.0,
+  16.5, 9.5 and 13.9, chirp masses 1.14 to 1.45, on 2024-06-16, 2024-06-19 and 2024-07-07 (twice), listed
+  in `results/b_report.md`. Not within a day of a catalogued event and not in a flagged hardware
+  injection; not explained. The removal makes any such candidate significant: to review before block G.
 - The statistic alone says nothing in a long window: the loudest of a sub-segment is 7.2 at the median,
   above 10 in 12 % of them and up to 423 (glitches, whose time slides are as loud).
 
@@ -184,8 +199,8 @@ Service on olserver134: listener, Fink ZTF, serve and launcher run the code of `
    prior, or a comparison across sites or templates of different sensitivity).
 2. Block C: why the joint FAR is 6 to 50 times too conservative.
 3. Block D: the 24 objects not read; a version of the test without Fink's score.
-4. Block B: a p-value of a window that can be small (many more slides per sub-segment, or an
-   extrapolation that is calibrated), before block G. Block A bis: the runs without EM prior, to fix and
-   run again. Not started: F (redshift prior).
+4. Block B: why the p-value of a window from its slides is skewed to small values; the 4 loud candidates
+   of two detectors and the hierarchical removal. Block A bis: the runs without EM prior, to fix and run
+   again. Not started: F (redshift prior).
 5. Block G (added 2026-12-01, `TODO.md`): signals added in the long windows of B, to give the distance a
    targeted search reaches beyond an all-sky one; no script yet.
