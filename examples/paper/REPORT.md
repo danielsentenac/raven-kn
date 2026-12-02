@@ -2,7 +2,7 @@
 
 Blocks A, C and D of the plan (`TODO.md`, "Runs for a publication") ran on CIT on 2026-11-30, blocks A bis
 and B on 2026-12-01. The reports as written by the scripts are in `results/`. Blocks F and G are not
-started. Nothing is in the HTCondor queue any more.
+started. On 2026-12-02 block B and the runs of A bis without EM prior are running again (see their sections).
 
 ## Checked on 2026-12-01
 
@@ -80,8 +80,14 @@ around the true viewing angle, each moved by one draw of its error, cut to the i
   reference point and a weak signal does not keep the sampler away from it: the failure of the first run
   on GW170817 (`TODO.md`). The 6 others (distance 0.5 to 0.9 of the truth) are not to be trusted before
   this is fixed. The last 2 runs, restarted after 11 hours when their node was lost, were removed.
-  To do before a rerun: a lower bound of the distance prior that is not 1 Mpc, and one case checked
-  with the exact likelihood. Without this column the block does not say what the EM priors add.
+  Without this column the block does not say what the EM priors add.
+- Checked on one of them (s14_i00, `abis_check.py`): the relative-binning likelihood equals the exact one
+  at its reference point and along the distance (to 0.2 in ln L down to 1 Mpc); away from it in chirp
+  mass it is wrong by an amount that grows as 1/d^2: at the point of the failed posterior, 0.6 at 300 Mpc,
+  3.8 at 100 Mpc, 37 at 30 Mpc, 32000 at 1 Mpc (-18930 for -50948). The distance prior without EM prior
+  now starts at a twentieth of its upper bound (27 to 100 Mpc here, 1e-4 of the prior volume below) and
+  no longer at 1 Mpc (`raven_kn/targeted/pe.py`). The 20 runs are running again (cluster 13712988); the
+  invalid ones are kept in `runs_abis/invalid_gw/`.
 
 ## Block B: long windows
 
@@ -123,8 +129,29 @@ detector and are not searched. 1473 jobs of 4096 s; 717 other chunks have fewer 
 - 4 sub-segments are left out of these p-values: their loudest candidate, loud in H1 and L1, was removed
   from its own slides (hierarchical removal) and is then above them by construction. Statistics 22.0,
   16.5, 9.5 and 13.9, chirp masses 1.14 to 1.45, on 2024-06-16, 2024-06-19 and 2024-07-07 (twice), listed
-  in `results/b_report.md`. Not within a day of a catalogued event and not in a flagged hardware
-  injection; not explained. The removal makes any such candidate significant: to review before block G.
+  in `results/b_report.md`. Not within a day of a catalogued event, not in a flagged hardware injection.
+- **They are leftovers of gated glitches, in two detectors at the same time by chance** (`b_look.py`: the
+  SNR of each detector as the search computes it, with and without gating; time-frequency maps in
+  `runs_b/qscans/` on CIT). Two mechanisms:
+  - a giant glitch is not removed by a gate of +/- 0.25 s: what is left (still 19 to 65 times the rms of
+    the strain) keeps the SNR of that detector at 9 to 44 for the length of the template, 40 to 66 s after
+    the glitch (2024-06-16: L1, glitch 46 s before, SNR 20 at the candidate, 393 without gating;
+    2024-06-19: H1, glitch 54 s before; 2024-07-07 16:54: L1, glitch 49 s before);
+  - the gate itself leaves an SNR of 7 to 10 within a second of it (2024-07-07 04:35: H1 at 7.4 with the
+    gate 0.25 s away, 0.2 without gating; 16:54: H1 at 10.5 with the gate, 1.1 without).
+  The chi-square does not reject them: it is computed with the template gated like the data, and stays
+  at 1.
+- **The search is corrected** (2026-12-02, `raven_kn/targeted/search.py`): glitches are looked for again
+  in the gated data, up to 4 times (`gate_passes`), and a candidate is left out when its time falls inside
+  a gate, zeroed or tapered, of one of its detectors, on-source and in the slides (`gate_veto`). On the
+  four cases: L1 goes from 20.3 to 1.5 (2024-06-16), H1 from 13.8 to 3.5 (2024-06-19), the two of
+  2024-07-07 fall inside a gate of H1. In the last one L1 stays at 9.1: something 66 times the rms of the
+  strain is left after the gating and is not found again. The removal from the slides is unchanged: for
+  GW170817, whose L1 glitch is gated 1.1 s before the merger, it is what keeps the signal out of its own
+  background. Tests of the targeted search pass (51, with the two on the gating of GW170817).
+- **Block B is running again with the corrected search** (cluster 13713152, 1473 jobs, 4 cores each). The
+  figures above are those of the first run, kept on CIT as `runs_b/results_v1/`, `results_v1.json`,
+  `report_v1.md`, `logs/b_v1/`; `results/b_report.md` here is that first report.
 - The statistic alone says nothing in a long window: the loudest of a sub-segment is 7.2 at the median,
   above 10 in 12 % of them and up to 423 (glitches, whose time slides are as loud).
 
@@ -199,8 +226,8 @@ Service on olserver134: listener, Fink ZTF, serve and launcher run the code of `
    prior, or a comparison across sites or templates of different sensitivity).
 2. Block C: why the joint FAR is 6 to 50 times too conservative.
 3. Block D: the 24 objects not read; a version of the test without Fink's score.
-4. Block B: why the p-value of a window from its slides is skewed to small values; the 4 loud candidates
-   of two detectors and the hierarchical removal. Block A bis: the runs without EM prior, to fix and run
-   again. Not started: F (redshift prior).
+4. Block B: the second run, with the search corrected around its gates, to collect and compare with the
+   first; why the p-value of a window from its slides is skewed to small values; what is left of a giant
+   glitch after the gating (2024-07-07, L1). Block A bis: the runs without EM prior, running again, to collect. Not started: F (redshift prior).
 5. Block G (added 2026-12-01, `TODO.md`): signals added in the long windows of B, to give the distance a
    targeted search reaches beyond an all-sky one; no script yet.

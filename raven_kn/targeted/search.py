@@ -102,6 +102,12 @@ class TargetedSearchConfig:
     gate_threshold: Optional[float] = 50.0
     gate_width_s: float = 0.25               # half-width of the zeroed region (PyGRB --autogating-width)
     gate_taper_s: float = 0.25               # Tukey taper on each side (PyGRB --autogating-taper)
+    gate_passes: int = 4                     # glitches are looked for again in the gated data, up to this
+                                             # number of times: one gate does not remove a giant glitch,
+                                             # and what is left keeps the SNR high for a template length
+    gate_veto: bool = True                   # no candidate whose time falls inside a gate (zeroed or
+                                             # tapered data) of one of its detectors: the gate itself
+                                             # leaves an SNR of 7 to 10 there
     gate_aware_chisq: bool = True            # chi-square with the template gated like the data
     gate_chisq_stretch: bool = True          # gated chi-square computed on the stretch of data the
                                              # template spans (False: over the whole sub-segment,
@@ -554,20 +560,39 @@ def _delays(ifos, ra_deg, dec_deg, gps):
             for i in ifos}
 
 
-def _condition(ts, f_low, gate_threshold, gate_width=0.25, gate_taper=0.25):
+def _condition(ts, f_low, gate_threshold, gate_width=0.25, gate_taper=0.25, passes=1):
+    """High-pass, then gating of loud glitches. With ``passes`` > 1 the gated data
+    are searched again for what a gate left of a giant glitch, until nothing
+    is found; the gates of all passes are returned."""
     from pycbc.filter import highpass
     from pycbc.strain import detect_loud_glitches, gate_data
     ts = highpass(ts, max(f_low - 10, 10.0))
     gates = []
-    if gate_threshold:
+    for _ in range(max(int(passes), 1) if gate_threshold else 0):
         try:
-            gates = list(detect_loud_glitches(ts, threshold=gate_threshold,
-                                              low_freq_cutoff=f_low))
+            new = [float(g) for g in detect_loud_glitches(ts, threshold=gate_threshold,
+                                                          low_freq_cutoff=f_low)]
         except Exception:
-            gates = []
-        if gates:
-            ts = gate_data(ts, [(float(g), gate_width, gate_taper) for g in gates])
-    return ts, [float(g) for g in gates]
+            new = []
+        if not new:
+            break
+        ts = gate_data(ts, [(g, gate_width, gate_taper) for g in new])
+        gates += new
+    return ts, sorted(gates)
+
+
+def gate_mask(gates, t_first: float, n: int, fs: float, half_width: float) -> Optional[np.ndarray]:
+    """True at the samples (the first at detector time ``t_first``) that fall
+    inside a gate, zeroed or tapered; None without a gate there."""
+    m = None
+    for g in gates:
+        a, b = int(math.floor((g - half_width - t_first) * fs)), int(math.ceil((g + half_width - t_first) * fs)) + 1
+        if b <= 0 or a >= n:
+            continue
+        if m is None:
+            m = np.zeros(n, dtype=bool)
+        m[max(a, 0):min(b, n)] = True
+    return m
 
 
 def _taper_ends(ts, taper_s: float):
@@ -815,7 +840,8 @@ def search_subsegment(cfg: TargetedSearchConfig, bank: Sequence[float], fetch: S
             continue
         ts = ts[len(ts) - _fast_even_len(len(ts)):]  # even, and a length the transforms are fast at:
                                                      # at most a second less of the lead, which has margin
-        ts, g = _condition(ts, cfg.f_low, cfg.gate_threshold, cfg.gate_width_s, cfg.gate_taper_s)
+        ts, g = _condition(ts, cfg.f_low, cfg.gate_threshold, cfg.gate_width_s, cfg.gate_taper_s,
+                           cfg.gate_passes)
         data[ifo], gates[ifo] = _taper_ends(ts, cfg.pad_s), g
         ifos.append(ifo)
     if len(ifos) < 2:
@@ -862,6 +888,11 @@ def search_subsegment(cfg: TargetedSearchConfig, bank: Sequence[float], fetch: S
             i0 = int(round((start + delays[ifo] - t0) * fs))
             i1 = int(round((end + delays[ifo] - t0) * fs))
             x = (np.abs(su[i0:i1]) * norm).astype(np.float32)
+            if cfg.gate_veto:
+                gm = gate_mask(gates.get(ifo, []), start + delays[ifo], len(x), fs,
+                               cfg.gate_width_s + cfg.gate_taper_s)
+                if gm is not None:
+                    x[gm] = 0.0
             if cfg.chisq_bins:
                 idx, rest = chisq_points(x, cfg.chisq_threshold, cfg.max_chisq_points)
                 if len(idx):
@@ -1175,6 +1206,9 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
     has_null = len(ifos) >= 3 or cfg.polarisation != "free"    # circular: one null even with 2
     draws = prior_draws(cfg) if cfg.distance_prior else None
     stretch: dict = {}                               # data prepared for the gated chi-square
+    # sample n of a detector's SNR is the detector time start + delay + n / fs
+    gmask = [gate_mask(gates.get(i, []), start + delays[i], L, fs, cfg.gate_width_s + cfg.gate_taper_s)
+             if cfg.gate_veto else None for i in ifos]
     pol_note = ""
     if cfg.polarisation != "free":
         pol_note = f", {cfg.polarisation.replace('_', '-')} polarisation"
@@ -1255,6 +1289,9 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
                 continue
             u, c = np.unique(pos, return_counts=True)
             cand = u[c >= min_coinc]
+            for d, gm in enumerate(gmask):           # no candidate inside a gate of one of its detectors
+                if gm is not None and len(cand):
+                    cand = cand[~gm[(cand - sh[k, d]) % L]]
             if not len(cand):
                 continue
             Z = np.stack([z[d][(cand - sh[k, d]) % L] for d in range(len(ifos))])   # (n_ifo, n_cand)

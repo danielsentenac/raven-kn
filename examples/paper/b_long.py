@@ -189,7 +189,7 @@ def window_slides(subs: list) -> dict:
                          "mchirp": s["loudest_mchirp"], "rho_ifo": s["loudest_rho_ifo"]} for s in removed]}
 
 
-def cmd_collect(out: Path, logs: Path):
+def cmd_collect(out: Path, logs: Path, cores: int = 4):
     """Per window: time searched, loudest candidate, p-value over its sub-segments with the trials
     factor (as ``raven_kn.targeted.search.merge_results``), cost. Over all sub-segments: is the
     p-value uniform, as it must be without a signal?"""
@@ -222,7 +222,7 @@ def cmd_collect(out: Path, logs: Path):
                      "p_window": float(1 - (1 - min(ps)) ** len(ps)) if ps else None,
                      "loudest": best["loudest_rho_net"] if best else None,
                      "loudest_gps": best["loudest_gps"] if best else None,
-                     "core_hours": wall * 8 / 3600, **window_slides(valid)})
+                     "core_hours": wall * cores / 3600, **window_slides(valid)})
         subs_all += [(len(s["ifos"]), s["p_value"], len(s["background"])) for s in valid]
     (out / "results.json").write_text(json.dumps(rows, indent=1))
     done = [r for r in rows if r["subsegments"]]
@@ -291,6 +291,7 @@ def cmd_collect(out: Path, logs: Path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["windows", "plan", "collect"])
+    ap.add_argument("--cores", type=int, default=4, help="collect: cores of a job (8 in the first run of the block)")
     ap.add_argument("--logs", type=Path, default=Path("logs/b"), help="collect: the jobs' output files (wall time)")
     ap.add_argument("--out", type=Path, default=Path("runs_b"))
     ap.add_argument("--per-length", type=int, default=10)
@@ -301,7 +302,7 @@ def main():
     elif a.cmd == "plan":
         cmd_plan(a.out)
     else:
-        cmd_collect(a.out, a.logs)
+        cmd_collect(a.out, a.logs, a.cores)
 
 
 if __name__ == "__main__":

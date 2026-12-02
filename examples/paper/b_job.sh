@@ -11,5 +11,5 @@ export HOME=${_CONDOR_SCRATCH_DIR:-$PWD} NUMBA_CACHE_DIR=${_CONDOR_SCRATCH_DIR:-
 mkdir -p $NUMBA_CACHE_DIR
 SECONDS=0
 python -m raven_kn.cli targeted --ra $5 --dec $6 --gps-start $3 --gps-end $4 --manifest $1.json --frame-dir . \
-    --statistic coherent --workers 8 --label $2 --out .
+    --statistic coherent --workers 4 --label $2 --out .
 echo "wall time $SECONDS s"
