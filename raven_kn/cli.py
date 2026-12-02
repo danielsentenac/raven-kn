@@ -117,6 +117,9 @@ def main(argv=None):
     g.add_argument("--pe-result", metavar="FILE",
                    help="with --pe: take the candidate from this targeted result instead of searching")
     g.add_argument("--pe-nlive", type=int, default=500)
+    g.add_argument("--pe-mchirp-frac", type=float, default=None,
+                   help="with --pe: half-width of the chirp-mass prior around the candidate, as a "
+                        "fraction (default 0.02)")
     g.add_argument("--pe-npool", type=int, default=1)
     g.add_argument("--pe-duration", type=float, default=64.0, help="analysed data length (s)")
     g.add_argument("--f-low", type=float, default=30.0)
@@ -613,7 +616,8 @@ def main(argv=None):
                     rlog.pe(which, "running")
                     out = run_pe(cfg, fetch, loudest["loudest_mchirp"], loudest["loudest_gps"], args.out,
                                  em=em, ifos=ifos, duration=args.pe_duration, nlive=args.pe_nlive,
-                                 npool=args.pe_npool)
+                                 npool=args.pe_npool,
+                                 **({"mchirp_frac": args.pe_mchirp_frac} if args.pe_mchirp_frac else {}))
                     rlog.pe(which, "done", summary=out,
                             warnings=pe_warnings(out, loudest.get("loudest_rho_coh")
                                                  or loudest.get("loudest_rho_net")))
