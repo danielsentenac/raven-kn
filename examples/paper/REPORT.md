@@ -1,8 +1,8 @@
 # Runs for a publication: state on 2026-12-01
 
-Blocks A, C and D of the plan (`TODO.md`, "Runs for a publication") have run on CIT. Nothing is in the
-HTCondor queue any more: 821 jobs ended with return value 0, none failed, none was held. The reports as
-written by the scripts are in `results/`. Blocks A bis, F and B are not started.
+Blocks A, C and D of the plan (`TODO.md`, "Runs for a publication") ran on CIT on 2026-11-30, blocks A bis
+and B on 2026-12-01. The reports as written by the scripts are in `results/`. Blocks F and G are not
+started. Nothing is in the HTCondor queue any more.
 
 ## Checked on 2026-12-01
 
@@ -53,6 +53,66 @@ Controls outside the inclination prior: 37 of 40 found with the polarisation fre
 - Loudest off-source trial: free, median 6.62 (6.20 to 7.84); circular, 6.24 (5.53 to 7.48); distance,
   5.33 (2.05 to 6.95).
 
+## Block A bis: parameter estimation with and without the EM priors
+
+20 injections of block A that the circular search found, 4 per distance bin (the two nearest the edges of
+the distance interval, the two nearest its middle); three Bilby runs each on the candidate of the circular
+search: no EM prior, the EM intervals of the bin, EM samples in place of the intervals. An injection has
+no kilonova fit: the samples are simulated (Gaussian of 5 % around the true distance and of 6 degrees
+around the true viewing angle, each moved by one draw of its error, cut to the intervals).
+
+| | EM intervals | EM samples |
+|---|---|---|
+| Distance, median offset from the truth | -2 % | -1 % |
+| Distance, width of the 90 % interval | 15 % | 12 % |
+| Truth inside the distance interval | 16 of 20 | 18 of 20 |
+| Viewing angle, width of the 90 % interval | 23 deg | 17 deg |
+| Truth inside the viewing-angle interval | 16 of 20 | 19 of 20 |
+
+- At these SNR (5 to 10) the posterior is mostly the prior: with the intervals, the distance interval is
+  about as wide as the bin. The samples are narrower than the bin, hence a narrower result.
+- Edge of the distance prior: of the 4 injections at the edge of their bin, 3 have the truth at or beyond
+  the bound of the 90 % interval with the EM intervals (156 Mpc true, 137 (132 to 151) measured): the
+  posterior is pulled to the middle of the bin. With the samples they are covered.
+- **The runs without EM prior are not valid.** In 12 of the 18 that ended the distance is at 1 Mpc, the
+  lower bound of its prior, the system edge-on, and the log Bayes factor (96 to 800) is above the maximum
+  of the exact likelihood (21 to 57), which cannot be. The relative-binning likelihood fails far from its
+  reference point and a weak signal does not keep the sampler away from it: the failure of the first run
+  on GW170817 (`TODO.md`). The 6 others (distance 0.5 to 0.9 of the truth) are not to be trusted before
+  this is fixed. The last 2 runs, restarted after 11 hours when their node was lost, were removed.
+  To do before a rerun: a lower bound of the distance prior that is not 1 Mpc, and one case checked
+  with the exact likelihood. Without this column the block does not say what the EM priors add.
+
+## Block B: long windows
+
+30 windows of 35 h, 83 h and 130 h in public O4b data (10 of each, at random times and sky positions, not
+chosen by their coverage), searched as an optical transient without EM priors is: coherent statistic,
+chirp mass 1.0 to 1.5 (2148 templates), 200 time slides per sub-segment of 1024 s. 2 windows have a single
+detector and are not searched. 1473 jobs of 4096 s; 717 other chunks have fewer than two detectors.
+
+| Window | windows searched | data searched (median) | sub-segments (median) | core-hours (median) |
+|---|---|---|---|---|
+| 35 h | 10 | 24 h | 84 | 102 |
+| 83 h | 10 | 53 h | 186 | 187 |
+| 130 h | 8 | 89 h | 314 | 439 |
+
+- Cost: 7906 core-hours for 1390 hours searched (527 with three detectors), about 5 core-hours per hour of
+  data on 8 cores. The median window is searched over 64 % of its length. A job takes 20 minutes at the
+  median, hours on a loaded node. Memory: 9.8 GB at the median, 12.2 GB at most among the jobs within
+  16 GB; 2 jobs went above 16 GB (a glitchy stretch) and ran again with 28 GB.
+- The p-value of a sub-segment is calibrated: of 4901, 0.0124 are at or below 0.01, 0.054 below 0.05,
+  0.108 below 0.1, 0.498 below 0.5; two and three detectors alike. A mild excess at the floor: 34
+  sub-segments at 1/201 for 24 expected.
+- **The p-value of a window cannot be small.** None of the 28 windows is below 0.1 (2.8 expected), 7 are
+  below 0.5 (14 expected). The floor of a sub-segment is 1/201, and the trials factor over the
+  sub-segments of the window raises it: the smallest p-value a window can have is 0.34 at 35 h, 0.60 at
+  83 h and 0.79 at 130 h (medians). As the search stands, a signal in a kilonova window, however loud,
+  cannot be given a small p-value.
+- The extrapolated p-value does not solve it as it is: 6 sub-segments have one below 1e-4 for 0.5
+  expected, 3 below 1e-6, all noise. It overstates the significance in the tail.
+- The statistic alone says nothing in a long window: the loudest of a sub-segment is 7.2 at the median,
+  above 10 in 12 % of them and up to 423 (glitches, whose time slides are as loud).
+
 ## Block C: simulated coincidences
 
 BNS sky maps of the LVK observing scenarios (Zenodo 10.5281/zenodo.18709319) paired with the 172
@@ -101,9 +161,11 @@ On CIT (`ssh cit`, HTCondor, `conda activate igwn`), in `~/raven_kn_paper`:
 
 | Path | Content |
 |---|---|
-| `raven_kn/` | copy of the package from **before** commit `2b04535` (chirp-mass default); `a_job.sh` gives the range itself. Update with `rsync -a --exclude __pycache__ raven_kn cit:raven_kn_paper/` before new runs |
+| `raven_kn/` | copy of the package, as at commit `da652ed` (with `--coinc-threshold`). Update with `rsync -a --exclude __pycache__ raven_kn cit:raven_kn_paper/` |
 | `paper/` | copy of `examples/paper/` |
 | `runs_a/` (6.9 GB) | `frames/`, `plan.json`, one directory per site (`s00`...), `results.json`, `report.md` |
+| `runs_abis/` | one directory per injection (`s17_i01`...): request, injection, candidate, `samples/`, the summaries and thinned samples of each run; `chosen.json`, `results.json`, `report.md` |
+| `runs_b/` (374 GB) | `frames/` (4586 files of O4b), `windows.json`, `manifests/`, `queue.txt`, `results/` (one file per chunk), `results.json`, `report.md` |
 | `runs_coinc/` | `windows.json`, `<scenario>/pairs.jsonl`, `<scenario>/report.md` |
 | `runs_gate/` | `objects/` (876 files), `objects.json`, `passers.json`, `sims.json`, `report.md` |
 | `observing_scenarios/runs.zip` | the whole Zenodo archive, 25 GB |
@@ -122,7 +184,8 @@ Service on olserver134: listener, Fink ZTF, serve and launcher run the code of `
    prior, or a comparison across sites or templates of different sensitivity).
 2. Block C: why the joint FAR is 6 to 50 times too conservative.
 3. Block D: the 24 objects not read; a version of the test without Fink's score.
-4. Running since 2026-12-01: A bis (60 parameter estimations of 20 injections, `runs_abis/`) and B (1473
-   jobs on 28 windows of O4b, `runs_b/`). Not started: F (redshift prior).
+4. Block B: a p-value of a window that can be small (many more slides per sub-segment, or an
+   extrapolation that is calibrated), before block G. Block A bis: the runs without EM prior, to fix and
+   run again. Not started: F (redshift prior).
 5. Block G (added 2026-12-01, `TODO.md`): signals added in the long windows of B, to give the distance a
    targeted search reaches beyond an all-sky one; no script yet.
