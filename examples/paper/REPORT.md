@@ -3,7 +3,7 @@
 Blocks A, C and D of the plan (`TODO.md`, "Runs for a publication") ran on CIT on 2026-11-30, blocks A bis
 and B on 2026-12-01. The reports as written by the scripts are in `results/`. Blocks F and G are not
 started. On 2026-12-02 block B was run again with a corrected search; the runs of A bis without EM prior are
-still not valid and a test is running (see their sections).
+not valid, after three attempts (see their sections).
 
 ## Checked on 2026-12-01
 
@@ -91,10 +91,15 @@ around the true viewing angle, each moved by one draw of its error, cut to the i
 - **Run again with that bound, they are still not valid** (17 of 20 ended, the last 3 removed after 11
   hours): 9 have the distance on the new lower bound (39 Mpc (39 to 41) for a true 142), 3 have the true
   distance inside the 90 % interval, the median of the distance is 0.29 of the truth. The failure moved
-  with the bound. Being tested (cluster 13713570, 4 of the failed cases): a chirp-mass prior of +/- 0.3 %
-  around the candidate in place of +/- 2 % (`--pe-mchirp-frac`), since the relative binning fails with the
-  distance to its reference chirp mass. If it fails too: the exact likelihood, or no column without EM
-  prior.
+  with the bound.
+- **A narrower chirp-mass prior does not cure it either** (+/- 0.3 % around the candidate in place of
+  +/- 2 %, `--pe-mchirp-frac`, 4 of the failed cases): one is right (s14_i00, SNR 10.3: 145 Mpc (88 to 191)
+  for a true 142, in 1.1 h), three end on the lower bound of the distance with the chirp mass at the upper
+  edge of its prior, a loud one among them (s06_i01, SNR 10.0: 42 (41 to 45) for 163; s02_i07, SNR 5.8;
+  s15_i09, SNR 5.6), although their reference chirp mass is within 0.02 % of the true one. Each change of
+  the priors moved the failure to the edge of what was allowed: without an EM prior the relative-binning
+  likelihood cannot be used as it is. Left: the exact likelihood (cost not measured), or no column without
+  EM prior. The block then compares the EM intervals with the EM samples only, which is its question.
 
 ## Block B: long windows
 
@@ -244,7 +249,7 @@ Service on olserver134: listener, Fink ZTF, serve and launcher run the code of `
    prior, or a comparison across sites or templates of different sensitivity).
 2. Block C: why the joint FAR is 6 to 50 times too conservative.
 3. Block D: the 24 objects not read; a version of the test without Fink's score.
-4. Block B: what is left of a giant glitch after the gating (2024-07-07, L1). Block A bis: the runs
-   without EM prior, the test of a narrower chirp-mass prior to collect. Not started: F (redshift prior).
+4. Block B: what is left of a giant glitch after the gating (2024-07-07, L1). Block A bis: without
+   EM prior, the exact likelihood or no such column, to decide. Not started: F (redshift prior).
 5. Block G (added 2026-12-01, `TODO.md`): signals added in the long windows of B, to give the distance a
    targeted search reaches beyond an all-sky one; no script yet.

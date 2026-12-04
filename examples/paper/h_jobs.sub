@@ -1,0 +1,26 @@
+universe              = vanilla
+executable            = runs_h/h_job.sh
+arguments             = $(label) $(ifos)
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+request_cpus          = 4
+request_memory        = 8 GB
+request_disk          = 3 GB
++DESIRED_Sites        = "LIGO-CIT"
++flock_local          = True
+MY.POOLS              = "IGWN,CIT"
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT
+E                     = /home/daniel.sentenac/raven_kn_em_priors
+G                     = GWOSC_4KHZ_R1-1187006835-4096.gwf
+transfer_input_files  = raven_kn, $(E)/SSS17a_targeted_search_request.json, $(E)/frames/H-H1_$(G), $(E)/frames/L-L1_$(G), $(E)/frames/V-V1_$(G)
+transfer_output_files = $(label)_targeted_result.json
+transfer_output_remaps = "$(label)_targeted_result.json = runs_h/$(label)_targeted_result.json"
+output                = logs/h/$(label).out
+error                 = logs/h/$(label).err
+log                   = logs/h_jobs.log
+queue label, ifos from (
+  gw170817_H1V1, H1,V1
+  gw170817_L1V1, L1,V1
+  gw170817_H1L1V1, H1,L1,V1
+)

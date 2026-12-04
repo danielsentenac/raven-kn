@@ -1,0 +1,171 @@
+[
+ {
+  "tag": "w01_g043",
+  "window": "w01",
+  "hours": 83.0,
+  "distance_mpc": 40.31014111313697,
+  "inclination": 1.7710414807722545,
+  "mass1": 1.3829972956523335,
+  "mass2": 1.3151497434697428,
+  "ifos": [
+   "H1",
+   "L1"
+  ],
+  "optimal_snr": 20.767565637312945,
+  "statistic": 19.717455315141432,
+  "at_time": true,
+  "p_sub": 0.004975124378109453,
+  "removed": true,
+  "p_window": 0.004975124378109453,
+  "window_at_time": true,
+  "ratio": 2.5670427438017747
+ },
+ {
+  "tag": "w13_g019",
+  "window": "w13",
+  "hours": 83.0,
+  "distance_mpc": 40.142815905891695,
+  "inclination": 2.427427725102696,
+  "mass1": 1.546155163453583,
+  "mass2": 1.4909263754240634,
+  "ifos": [
+   "L1",
+   "V1"
+  ],
+  "optimal_snr": 53.24794522644773,
+  "statistic": 7.0220568952284115,
+  "at_time": false,
+  "p_sub": 0.47761194029850745,
+  "removed": false,
+  "p_window": 0.39800995024875624,
+  "window_at_time": false,
+  "ratio": 1.007796687029445
+ },
+ {
+  "tag": "w13_g034",
+  "window": "w13",
+  "hours": 83.0,
+  "distance_mpc": 40.02331073727363,
+  "inclination": 1.729966737337663,
+  "mass1": 1.509976650551862,
+  "mass2": 1.3046614472320937,
+  "ifos": [
+   "L1",
+   "V1"
+  ],
+  "optimal_snr": 7.668817919601923,
+  "statistic": 6.9749619533917,
+  "at_time": false,
+  "p_sub": 0.5771144278606966,
+  "removed": false,
+  "p_window": 0.39303482587064675,
+  "window_at_time": false,
+  "ratio": 1.007796687029445
+ },
+ {
+  "tag": "w13_g044",
+  "window": "w13",
+  "hours": 83.0,
+  "distance_mpc": 40.06404631589038,
+  "inclination": 1.9077201482105448,
+  "mass1": 1.585564896499562,
+  "mass2": 1.34136420992739,
+  "ifos": [
+   "L1",
+   "V1"
+  ],
+  "optimal_snr": 34.65690336180456,
+  "statistic": 7.584681327683694,
+  "at_time": false,
+  "p_sub": 0.04975124378109453,
+  "removed": false,
+  "p_window": 0.39800995024875624,
+  "window_at_time": false,
+  "ratio": 1.007796687029445
+ },
+ {
+  "tag": "w17_g035",
+  "window": "w17",
+  "hours": 130.0,
+  "distance_mpc": 40.09755216128118,
+  "inclination": 1.5713315238012313,
+  "mass1": 1.3176828750904497,
+  "mass2": 1.2718982848089868,
+  "ifos": [
+   "L1",
+   "V1"
+  ],
+  "optimal_snr": 7.15435661845549,
+  "statistic": 7.299515493351135,
+  "at_time": false,
+  "p_sub": 0.14925373134328357,
+  "removed": false,
+  "p_window": 0.582089552238806,
+  "window_at_time": false,
+  "ratio": 1.0083159671323012
+ },
+ {
+  "tag": "w19_g031",
+  "window": "w19",
+  "hours": 83.0,
+  "distance_mpc": 40.01355074216196,
+  "inclination": 1.5041703532530037,
+  "mass1": 1.561850496704666,
+  "mass2": 1.5587542133202876,
+  "ifos": [
+   "H1",
+   "V1"
+  ],
+  "optimal_snr": 21.50954026717095,
+  "statistic": 20.38487846819718,
+  "at_time": true,
+  "p_sub": 0.004975124378109453,
+  "removed": true,
+  "p_window": 0.004975124378109453,
+  "window_at_time": true,
+  "ratio": 2.693918127157021
+ },
+ {
+  "tag": "w22_g016",
+  "window": "w22",
+  "hours": 83.0,
+  "distance_mpc": 40.26639465686197,
+  "inclination": 0.6793024220372359,
+  "mass1": 1.4336292637800092,
+  "mass2": 1.3222047567170705,
+  "ifos": [
+   "H1",
+   "L1",
+   "V1"
+  ],
+  "optimal_snr": 36.47198606838305,
+  "statistic": 34.752672036556994,
+  "at_time": true,
+  "p_sub": 0.004975124378109453,
+  "removed": true,
+  "p_window": 0.004975124378109453,
+  "window_at_time": true,
+  "ratio": 4.237613953975978
+ },
+ {
+  "tag": "w27_g058",
+  "window": "w27",
+  "hours": 35.0,
+  "distance_mpc": 40.191792061571434,
+  "inclination": 2.5238164079584275,
+  "mass1": 1.5853093373278369,
+  "mass2": 1.3406605891681374,
+  "ifos": [
+   "H1",
+   "L1"
+  ],
+  "optimal_snr": 49.13095988770826,
+  "statistic": 45.369095585564054,
+  "at_time": true,
+  "p_sub": 0.004975124378109453,
+  "removed": true,
+  "p_window": 0.004975124378109453,
+  "window_at_time": true,
+  "ratio": 5.856343821552092
+ }
+]

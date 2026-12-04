@@ -155,7 +155,7 @@ def _clipped(segs, a, b):
 N_SLIDES, NOISE_FLOOR = 200, 5.0
 
 
-def window_slides(subs: list) -> dict:
+def window_slides(subs: list, leave_out_removed: bool = True) -> dict:
     """p-value of a whole window from its time slides, without a trials factor.
 
     Slide k applied to every sub-segment is one realisation of the window without a signal. The
@@ -168,8 +168,8 @@ def window_slides(subs: list) -> dict:
     # a loud candidate seen in two detectors is removed from the slides of its sub-segment (hierarchical
     # removal): it is then above them by construction. Such sub-segments are kept apart, as candidates
     # to look at, and do not enter the p-value of the window.
-    removed = [s for s in full if "loudest removed" in s.get("notes", "")]
-    use = [s for s in full if "loudest removed" not in s.get("notes", "")]
+    removed = [s for s in full if leave_out_removed and "loudest removed" in s.get("notes", "")]
+    use = [s for s in full if s not in removed]
     if not use:
         return {}
     B = np.array([s["background"] for s in use], dtype=float)            # (sub-segments, slides)
