@@ -1,11 +1,11 @@
-# Block A bis: one check of the relative-binning likelihood against the exact one. Submit from ~/raven_kn_paper:
-#   condor_submit TAG=s14_i00 FR=H-H1_GWOSC_O2_4KHZ_R1-1187254272-4096.gwf ... (see abis_check.py)
+# Block A bis: the likelihoods against the exact one, value and cost, on a node. Submit from ~/raven_kn_paper:
+#   condor_submit TAG=s14_i00 H=H-H1_GWOSC_O2_4KHZ_R1-1187254272-4096.gwf L=L-L1_... V=V-V1_... paper/abis_check.sub
 universe              = vanilla
 executable            = paper/abis_check.sh
-arguments             = $(H) $(L) $(V)
+arguments             = $(TAG) $(H) $(L) $(V)
 accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
 accounting_group_user = daniel.sentenac
-request_cpus          = 2
+request_cpus          = 1
 request_memory        = 8 GB
 request_disk          = 3 GB
 +DESIRED_Sites        = "LIGO-CIT"
@@ -13,9 +13,9 @@ request_disk          = 3 GB
 MY.POOLS              = "IGWN,CIT"
 should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
-D                     = runs_abis/$(TAG)
-transfer_input_files  = raven_kn, paper/abis_check.py, $(D)/req.json, $(D)/inj.json, $(D)/cand.json, $(D)/away.json, runs_a/frames/$(H), runs_a/frames/$(L), runs_a/frames/$(V)
-output                = logs/abis/$(TAG)_check.out
-error                 = logs/abis/$(TAG)_check.err
-log                   = logs/abis_jobs.log
+transfer_input_files  = $(PKG:raven_kn), paper/abis_check.py, runs_abis/$(TAG), runs_a/frames/$(H), runs_a/frames/$(L), runs_a/frames/$(V)
+transfer_output_files = ""
+output                = $(LOGS:logs/abis)/$(TAG)_check.out
+error                 = $(LOGS:logs/abis)/$(TAG)_check.err
+log                   = $(LOG:logs/abis_jobs.log)
 queue

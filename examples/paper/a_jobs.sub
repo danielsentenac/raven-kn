@@ -1,7 +1,9 @@
-# Block A: backgrounds and injections, one job per line of runs_a/jobs.txt. Submit from ~/raven_kn_paper.
+# Block A: backgrounds and injections, one job per line of runs_a/queue.txt. Submit from ~/raven_kn_paper.
+# Some lines again without the two-detector requirement (results named ..._coinc0):
+#   condor_submit COINC=0 SUFFIX=_coinc0 QUEUE=runs_a/queue_coinc0.txt paper/a_jobs.sub
 universe              = vanilla
 executable            = paper/a_job.sh
-arguments             = $(site) $(kind) $(cfg) $(bin) $(inj) $(H) $(L) $(V)
+arguments             = $(site) $(kind) $(cfg) $(bin) $(inj) $(H) $(L) $(V) $(COINC:)
 accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
 accounting_group_user = daniel.sentenac
 request_cpus          = 4
@@ -13,11 +15,11 @@ MY.POOLS              = "IGWN,CIT"
 should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
 D                     = runs_a/$(site)
-LABEL                 = $(kind)_$(tag)
+LABEL                 = $(kind)_$(tag)$(SUFFIX:)
 transfer_input_files  = raven_kn, $(D)/req_b$(bin).json, $(injfile), runs_a/frames/$(H), runs_a/frames/$(L), runs_a/frames/$(V)
 transfer_output_files = $(LABEL)_targeted_result.json
 transfer_output_remaps = "$(LABEL)_targeted_result.json = $(D)/$(LABEL)_targeted_result.json"
 output                = logs/a/$(site)_$(LABEL).out
 error                 = logs/a/$(site)_$(LABEL).err
 log                   = logs/a_jobs.log
-queue site, kind, cfg, bin, inj, tag, injfile, H, L, V from runs_a/queue.txt
+queue site, kind, cfg, bin, inj, tag, injfile, H, L, V from $(QUEUE:runs_a/queue.txt)

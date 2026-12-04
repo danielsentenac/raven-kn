@@ -100,3 +100,34 @@ def test_maximise_recovers_the_injection():
     assert like.log_likelihood_ratio() == pytest.approx(ml["log_likelihood_ratio_at_phase"], abs=0.5)
     like.parameters.update({**p, "luminosity_distance": p["luminosity_distance"] / 3})
     assert like.log_likelihood_ratio() < ml["log_likelihood_ratio_at_phase"]
+
+
+def test_multiband_likelihood_equals_the_exact_one_where_the_relative_binning_fails(tmp_path):
+    """Away from the reference point (chirp mass 0.5 % off, a quarter of the distance) the multibanded
+    likelihood keeps the value of the exact one and the relative binning does not; the multibanded
+    likelihood with the distance and the phase marginalised gives them back for each sample."""
+    import pandas as pd
+    from raven_kn.targeted.pe import build_likelihood, reconstruct_marginalised
+    cfg = _cfg()
+    ifos = _interferometers(cfg, synthetic_fetcher(inject=True), ("H1", "L1"), T_INJ, 32.0, 800.0, 256.0)
+    fid = dict(chirp_mass=1.2, mass_ratio=1.0, chi_1=0.0, chi_2=0.0, ra=np.radians(RA), dec=np.radians(DEC),
+               luminosity_distance=120.0, theta_jn=0.0, psi=0.3, phase=0.4, geocent_time=T_INJ)
+    like = {k: build_likelihood(k, cfg, ifos, em_priors(cfg, 1.2, T_INJ, em=False), fid, 32.0, marginalise=False)
+            for k in ("exact", "multiband", "relative-binning")}
+
+    def val(kind, **kw):
+        like[kind].parameters.update({**fid, **kw})
+        return like[kind].log_likelihood_ratio()
+    away = dict(chirp_mass=1.2 * 1.005, mass_ratio=0.6, luminosity_distance=30.0)
+    for kw in ({}, dict(luminosity_distance=30.0), away, dict(chirp_mass=1.2 * 0.99, theta_jn=1.4)):
+        assert val("multiband", **kw) == pytest.approx(val("exact", **kw), abs=0.5)
+    assert val("relative-binning") == pytest.approx(val("exact"), abs=0.5)
+    assert abs(val("relative-binning", **away) - val("exact", **away)) > 20
+    with pytest.raises(ValueError):
+        build_likelihood("roq", cfg, ifos, None, fid, 32.0)
+    priors = em_priors(cfg, 1.2, T_INJ, em=False)
+    marg = build_likelihood("multiband", cfg, ifos, priors, fid, 32.0, lookup_table=str(tmp_path / "d.npz"))
+    assert isinstance(priors["luminosity_distance"], float) and priors["phase"] == 0.0        # fixed by Bilby
+    post = reconstruct_marginalised(pd.DataFrame([{**fid, "luminosity_distance": 1.0, "phase": 0.0}] * 40), marg)
+    d = np.asarray(post["luminosity_distance"])
+    assert 60 < np.median(d) < 240 and d.std() > 0 and np.asarray(post["phase"]).std() > 0

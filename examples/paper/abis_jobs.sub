@@ -1,8 +1,13 @@
 # Block A bis: three parameter estimations per injection, one job per line of runs_abis/queue.txt.
 # Submit from ~/raven_kn_paper.
+# Another likelihood, with its results and logs apart (OUT needs one directory per injection):
+#   condor_submit OPTS=like=multiband SUFFIX=_multiband OUT=runs_abis_exact LOGS=logs/abis_exact \
+#       LOG=logs/abis_exact/jobs.log QUEUE=runs_abis_exact/queue.txt paper/abis_jobs.sub
+# OPTS: the options of abis_job.sh; SUFFIX: what they add to the label; PKG and JOB: another copy of the
+# package and of the script. The inputs are always those of runs_abis.
 universe              = vanilla
-executable            = paper/abis_job.sh
-arguments             = $(tag) $(mode) $(H) $(L) $(V)
+executable            = $(JOB:paper/abis_job.sh)
+arguments             = $(tag) $(mode) $(H) $(L) $(V) $(OPTS)
 accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
 accounting_group_user = daniel.sentenac
 request_cpus          = 8
@@ -14,11 +19,12 @@ MY.POOLS              = "IGWN,CIT"
 should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
 D                     = runs_abis/$(tag)
-O                     = $(label)_pe_$(pe)
-transfer_input_files  = raven_kn, $(D)/req.json, $(D)/inj.json, $(D)/cand.json, $(D)/samples, runs_a/frames/$(H), runs_a/frames/$(L), runs_a/frames/$(V)
+R                     = $(OUT:runs_abis)/$(tag)
+O                     = $(label)$(SUFFIX)_pe_$(pe)
+transfer_input_files  = $(PKG:raven_kn), $(D)/req.json, $(D)/inj.json, $(D)/cand.json, $(D)/samples, runs_a/frames/$(H), runs_a/frames/$(L), runs_a/frames/$(V)
 transfer_output_files = $(O)_pe_summary.json, $(O)_pe_samples.json
-transfer_output_remaps = "$(O)_pe_summary.json = $(D)/$(O)_pe_summary.json; $(O)_pe_samples.json = $(D)/$(O)_pe_samples.json"
-output                = logs/abis/$(tag)_$(mode).out
-error                 = logs/abis/$(tag)_$(mode).err
-log                   = logs/abis_jobs.log
-queue tag, mode, pe, label, H, L, V from runs_abis/queue.txt
+transfer_output_remaps = "$(O)_pe_summary.json = $(R)/$(O)_pe_summary.json; $(O)_pe_samples.json = $(R)/$(O)_pe_samples.json"
+output                = $(LOGS:logs/abis)/$(tag)_$(mode)$(SUFFIX).out
+error                 = $(LOGS:logs/abis)/$(tag)_$(mode)$(SUFFIX).err
+log                   = $(LOG:logs/abis_jobs.log)
+queue tag, mode, pe, label, H, L, V from $(QUEUE:runs_abis/queue.txt)

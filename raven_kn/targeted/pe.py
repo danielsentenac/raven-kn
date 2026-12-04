@@ -18,6 +18,19 @@ degeneracy of the GW amplitude is broken, hence the inclination measured).
 Aligned-spin IMRPhenomD without tides by default, relative-binning
 likelihood (fast for long signals), dynesty. A follow-up of a candidate, not
 a replacement of the LVK parameter-estimation pipelines.
+
+The relative binning is exact at its reference point only. With Bilby's
+default bins (61 for a neutron-star binary from 30 Hz) it is wrong by about 10
+in ln L for a chirp mass 0.3 % away at the distance of the signal, and by
+hundreds at a quarter of that distance, the error growing as 1/d^2: a weak
+signal does not keep the sampler away from there, least of all without an EM
+prior on the distance (block A bis of ``examples/paper``, ``abis_check.py``).
+``likelihood="multiband"`` takes Bilby's multibanded likelihood instead, which
+has no reference waveform: equal to the exact likelihood within 0.1 in ln L at
+those points, at 2.5 times the cost of the relative binning and a thirteenth
+of that of the exact one (64 s from 30 Hz at 2048 Hz), with the distance and
+the phase marginalised. ``"exact"`` is the full-resolution likelihood with the
+same marginalisation, for checks.
 """
 
 from __future__ import annotations
@@ -223,14 +236,62 @@ def maximise(cfg: TargetedSearchConfig, ifo_list, mchirp: float, gps: float, dur
             "log_likelihood_ratio_at_phase": float(max(val))}
 
 
+LIKELIHOODS = ("relative-binning", "multiband", "exact")
+
+
+def build_likelihood(kind: str, cfg: TargetedSearchConfig, ifo_list, priors, fiducial: dict, duration: float,
+                     approximant: str = "IMRPhenomD", marginalise: bool = True, lookup_table: Optional[str] = None):
+    """Bilby likelihood of one of ``LIKELIHOODS``.
+
+    ``relative-binning``: around ``fiducial``, nothing marginalised. ``multiband`` and ``exact``: no
+    reference waveform; with ``marginalise`` the distance and the phase are marginalised, which changes
+    ``priors`` in place (Bilby fixes the two parameters there) and needs
+    ``reconstruct_marginalised`` on the posterior."""
+    import bilby
+    if kind not in LIKELIHOODS:
+        raise ValueError(f"likelihood {kind!r}: one of {', '.join(LIKELIHOODS)}")
+
+    def generator(model):
+        return bilby.gw.WaveformGenerator(
+            duration=duration, sampling_frequency=cfg.sample_rate, frequency_domain_source_model=model,
+            parameter_conversion=bilby.gw.conversion.convert_to_lal_binary_black_hole_parameters,
+            waveform_arguments=dict(waveform_approximant=approximant, reference_frequency=cfg.f_low,
+                                    **({"minimum_frequency": cfg.f_low} if kind == "relative-binning" else {})))
+
+    if kind == "relative-binning":
+        # the reference waveform keeps the maximum-likelihood shape; its amplitude is irrelevant
+        return bilby.gw.likelihood.RelativeBinningGravitationalWaveTransient(
+            interferometers=ifo_list, waveform_generator=generator(bilby.gw.source.lal_binary_black_hole_relative_binning),
+            priors=priors, fiducial_parameters=dict(fiducial), update_fiducial_parameters=False)
+    marg = dict(priors=priors)
+    if marginalise:
+        marg.update(distance_marginalization=True, phase_marginalization=True,
+                    distance_marginalization_lookup_table=lookup_table)
+    if kind == "multiband":
+        return bilby.gw.likelihood.MBGravitationalWaveTransient(
+            interferometers=ifo_list, waveform_generator=generator(bilby.gw.source.binary_black_hole_frequency_sequence),
+            **marg)
+    return bilby.gw.likelihood.GravitationalWaveTransient(
+        interferometers=ifo_list, waveform_generator=_plain_generator(cfg, duration, approximant), **marg)
+
+
+def reconstruct_marginalised(posterior, like, npool: int = 1):
+    """Posterior with the distance and the phase drawn back for each sample of a marginalised likelihood."""
+    from bilby.gw.conversion import generate_posterior_samples_from_marginalized_likelihood
+    return generate_posterior_samples_from_marginalized_likelihood(posterior, like, npool=npool, use_cache=False)
+
+
 def run_pe(cfg: TargetedSearchConfig, fetch: StrainFetcher, mchirp: float, gps: float,
            out_dir: str | Path, em: bool = True, ifos: Optional[Sequence[str]] = None,
            duration: float = 64.0, psd_duration: float = 1024.0, approximant: str = "IMRPhenomD",
            nlive: int = 500, npool: int = 1, label: Optional[str] = None, sampler_kw: Optional[dict] = None,
-           **prior_kw) -> dict:
+           likelihood: str = "relative-binning", **prior_kw) -> dict:
     """Bilby posterior of the candidate (``mchirp``, geocentric ``gps``) of a
     search configured by ``cfg``; ``em`` selects the EM priors. Writes the
-    Bilby result and ``<label>_pe_summary.json`` to ``out_dir``."""
+    Bilby result and ``<label>_pe_summary.json`` to ``out_dir``.
+
+    ``likelihood``: one of ``LIKELIHOODS`` (see the module docstring); ``multiband`` and ``exact`` are
+    sampled with the distance and the phase marginalised."""
     import bilby
     ifos = list(ifos or cfg.ifos)
     label = label or f"{cfg.label}_pe_{'em' if em else 'gw'}"
@@ -240,31 +301,29 @@ def run_pe(cfg: TargetedSearchConfig, fetch: StrainFetcher, mchirp: float, gps: 
     ml = maximise(cfg, ifo_list, mchirp, gps, duration, approximant, **prior_kw_max)
     fiducial = dict(ml["parameters"])
     priors = em_priors(cfg, fiducial["chirp_mass"], fiducial["geocent_time"], em=em, **prior_kw)
-    # the reference waveform keeps the maximum-likelihood shape; its amplitude is irrelevant
-    wg = bilby.gw.WaveformGenerator(
-        duration=duration, sampling_frequency=cfg.sample_rate,
-        frequency_domain_source_model=bilby.gw.source.lal_binary_black_hole_relative_binning,
-        parameter_conversion=bilby.gw.conversion.convert_to_lal_binary_black_hole_parameters,
-        waveform_arguments=dict(waveform_approximant=approximant, reference_frequency=cfg.f_low,
-                                minimum_frequency=cfg.f_low))
-    like = bilby.gw.likelihood.RelativeBinningGravitationalWaveTransient(
-        interferometers=ifo_list, waveform_generator=wg, priors=priors, fiducial_parameters=fiducial,
-        update_fiducial_parameters=False)
+    d_lo, d_hi = priors["luminosity_distance"].minimum, priors["luminosity_distance"].maximum
+    table = Path(out_dir, f"{label}_distance_marginalisation.npz")
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
+    like = build_likelihood(likelihood, cfg, ifo_list, priors, fiducial, duration, approximant,
+                            lookup_table=str(table))
     res = bilby.run_sampler(like, priors, sampler="dynesty", nlive=nlive, npool=npool, outdir=str(out_dir),
                             label=label, check_point_delta_t=1800, **(sampler_kw or {}))
+    post = res.posterior
+    if likelihood != "relative-binning":
+        post = reconstruct_marginalised(post, like)
+        table.unlink(missing_ok=True)
     summary = {"label": label, "em_priors": em, "ifos": ifos, "candidate": {"mchirp": mchirp, "gps": gps},
                "maximum_likelihood": ml, "approximant": approximant, "duration_s": duration, "f_low": cfg.f_low, "f_max": f_max,
+               "likelihood": likelihood,
                "log_evidence": float(res.log_evidence), "log_bayes_factor": float(res.log_bayes_factor),
-               "n_samples": int(len(res.posterior)),
-               "posterior": summarise(res.posterior, _z_of_distance)}
-    d = np.asarray(res.posterior["luminosity_distance"])
-    d_lo, d_hi = priors["luminosity_distance"].minimum, priors["luminosity_distance"].maximum
+               "n_samples": int(len(post)),
+               "posterior": summarise(post, _z_of_distance)}
+    d = np.asarray(post["luminosity_distance"])
     edge = 0.02 * (d_hi - d_lo)
     summary["distance_at_prior_edge"] = ("lower" if np.median(d) < d_lo + edge else
                                          "upper" if np.median(d) > d_hi - edge else None)
     Path(out_dir, f"{label}_pe_summary.json").write_text(json.dumps(summary, indent=2))
     # thinned samples for plots (the logbook application): distance and viewing angle
-    post = res.posterior
     step = max(1, len(post) // 2000)
     thin = {"label": label, "em_priors": em, "n_total": int(len(post)),
             "luminosity_distance": [round(float(x), 3) for x in d[::step]]}

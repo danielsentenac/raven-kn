@@ -10,6 +10,7 @@ the stretches with two detectors or more.
     python b_long.py plan    --out runs_b                      segments of each window, list of jobs
     condor_submit paper/b_jobs.sub                             (from ~/raven_kn_paper)
     python b_long.py collect --out runs_b                      p-values and cost per window
+    python b_long.py compare --out runs_b --other runs_b_c0    the same windows searched with another setting
 
 The search is the one the launcher starts for an optical transient without
 EM priors: coherent statistic, polarisation free, chirp mass 1.0 to 1.5,
@@ -288,9 +289,90 @@ def cmd_collect(out: Path, logs: Path, cores: int = 4):
     print("\n".join(t))
 
 
+def _window_subs(out: Path, logs: Path, w: dict):
+    """Sub-segments with their 200 slides, by start time, and the wall time of the jobs of a window."""
+    import re
+    subs, wall = {}, 0.0
+    for c in w.get("chunks", []):
+        try:
+            r = json.loads((out / "results" / f"{c['tag']}_targeted_result.json").read_text())
+        except (OSError, ValueError):
+            continue
+        subs.update({s["gps_start"]: s for s in r["subsegments"] if len(s.get("background") or []) == N_SLIDES})
+        try:
+            m = re.search(r"wall time (\d+) s", (logs / f"{c['tag']}.out").read_text())
+            wall += float(m[1]) if m else 0.0
+        except OSError:
+            pass
+    return subs, wall
+
+
+def cmd_compare(out: Path, logs: Path, other: Path, other_logs: Path, names=("with", "without"), cores: int = 4):
+    """The windows searched twice, with and without the requirement of two detectors above threshold
+    (``--coinc-threshold 0`` in ``other``): what the requirement does to the noise. Only the sub-segments
+    that both runs searched are compared."""
+    windows = json.loads((out / "windows.json").read_text())
+    rows, A, B = [], [], []
+    for w in windows:
+        a, wa = _window_subs(out, logs, w)
+        b, wb = _window_subs(other, other_logs, w)
+        common = sorted(set(a) & set(b))
+        if not common:
+            continue
+        sa, sb = [a[g] for g in common], [b[g] for g in common]
+        # leave_out_removed=False: a candidate removed from its slides counts, in both runs alike
+        ra, rb = window_slides(sa, leave_out_removed=False), window_slides(sb, leave_out_removed=False)
+        rows.append({"id": w["id"], "hours": w["hours"], "subsegments": len(common), "only_first": len(a) - len(common),
+                     "only_other": len(b) - len(common), "core_hours": [wa * cores / 3600, wb * cores / 3600],
+                     "p_window_slides": [ra["p_window_slides"], rb["p_window_slides"]],
+                     "ratio_statistic": [ra["ratio_statistic"], rb["ratio_statistic"]],
+                     "snr_for_p01": [ra["snr_for_p01"], rb["snr_for_p01"]],
+                     "loudest": [max(s["loudest_rho_net"] for s in sa), max(s["loudest_rho_net"] for s in sb)],
+                     "removed": [sum("loudest removed" in s.get("notes", "") for s in sa),
+                                 sum("loudest removed" in s.get("notes", "") for s in sb)]})
+        A += sa
+        B += sb
+    (other / "compare.json").write_text(json.dumps(rows, indent=1))
+    n = np.array([len(s["ifos"]) for s in A])
+    q = lambda x: f"{np.median(x):.2f} ({np.percentile(x, 90):.2f}, {np.max(x):.2f})"
+    t = [f"# Block B: the same windows {names[0]} and {names[1]} the two-detector requirement", "",
+         f"{len(rows)} windows, {len(A)} sub-segments of 1024 s searched in both runs "
+         f"({int(np.sum(n == 2))} with two detectors, {int(np.sum(n == 3))} with three).", "",
+         f"| Window | length (h) | sub-segments | loudest candidate, {names[0]} | {names[1]} | p of the window from the slides, "
+         f"{names[0]} | {names[1]} | statistic needed for p <= 0.01, median (10 % to 90 %), {names[0]} | {names[1]} | "
+         f"core-hours, {names[0]} | {names[1]} |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        f = lambda v: f"{v[1]:.1f} ({v[0]:.1f} to {v[2]:.1f})"
+        t.append(f"| {r['id']} | {r['hours']:.0f} | {r['subsegments']} | {r['loudest'][0]:.2f} | {r['loudest'][1]:.2f} | "
+                 f"{r['p_window_slides'][0]:.3f} | {r['p_window_slides'][1]:.3f} | {f(r['snr_for_p01'][0])} | "
+                 f"{f(r['snr_for_p01'][1])} | {r['core_hours'][0]:.0f} | {r['core_hours'][1]:.0f} |")
+    t += ["", "Over the sub-segments, median (90th percentile, largest):", "",
+          f"| | sub-segments | loudest candidate, {names[0]} | {names[1]} | loudest of its 200 slides, {names[0]} | {names[1]} |",
+          "|---|---|---|---|---|---|"]
+    for name, sel in (("all", n >= 2), ("two detectors", n == 2), ("three detectors", n == 3)):
+        if sel.any():
+            k = np.flatnonzero(sel)
+            t.append(f"| {name} | {len(k)} | " + " | ".join(q(np.array([f(S[i]) for i in k])) for f, S in (
+                (lambda s: s["loudest_rho_net"], A), (lambda s: s["loudest_rho_net"], B),
+                (lambda s: max(s["background"]), A), (lambda s: max(s["background"]), B))) + " |")
+    for name, S in zip(names, (A, B)):
+        p = np.array([s["p_value"] for s in S])
+        over = [(s["loudest_rho_net"], max(s["background"])) for s in S if s["loudest_rho_net"] >= 10]
+        t += ["", f"- {name}: p-value of a sub-segment at most 0.005 in {np.mean(p <= 0.005):.4f} of them, 0.05 in "
+              f"{np.mean(p <= 0.05):.3f}, 0.5 in {np.mean(p <= 0.5):.3f}; loudest candidate at 10 or more in {len(over)} "
+              f"sub-segments, at 8 or more in {sum(s['loudest_rho_net'] >= 8 for s in S)}; the loudest slide at 8 or more in "
+              f"{sum(max(s['background']) >= 8 for s in S)}, at 10 or more in {sum(max(s['background']) >= 10 for s in S)}."]
+    same = np.mean([abs(x["loudest_gps"] - y["loudest_gps"]) < 0.1 for x, y in zip(A, B)])
+    t += ["", f"The loudest candidate of a sub-segment is the same in the two runs (within 0.1 s) in {same:.2f} of them."]
+    (other / "compare.md").write_text("\n".join(t) + "\n")
+    print("\n".join(t))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["windows", "plan", "collect"])
+    ap.add_argument("cmd", choices=["windows", "plan", "collect", "compare"])
+    ap.add_argument("--other", type=Path, default=Path("runs_b_c0"), help="compare: the second run of the same windows")
+    ap.add_argument("--other-logs", type=Path, default=Path("logs/b_c0"), help="compare: its jobs' output files")
     ap.add_argument("--cores", type=int, default=4, help="collect: cores of a job (8 in the first run of the block)")
     ap.add_argument("--logs", type=Path, default=Path("logs/b"), help="collect: the jobs' output files (wall time)")
     ap.add_argument("--out", type=Path, default=Path("runs_b"))
@@ -301,6 +383,8 @@ def main():
         cmd_windows(a.out, a.per_length, a.seed)
     elif a.cmd == "plan":
         cmd_plan(a.out)
+    elif a.cmd == "compare":
+        cmd_compare(a.out, a.logs, a.other, a.other_logs, cores=a.cores)
     else:
         cmd_collect(a.out, a.logs, a.cores)
 

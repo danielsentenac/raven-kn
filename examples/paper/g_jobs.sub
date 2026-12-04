@@ -1,9 +1,11 @@
 # Block G: one job per injection (one sub-segment of 1024 s), one line of runs_g/queue.txt each. Submit from ~/raven_kn_paper.
 # A pilot: condor_submit QUEUE=runs_g/queue_pilot.txt paper/g_jobs.sub
+# Without the two-detector requirement, results and logs apart (mkdir -p runs_g_c0/results logs/g_c0 first):
+#   condor_submit COINC=0 RUNS=runs_g_c0 LOGS=g_c0 paper/g_jobs.sub
 # The frames are the last field of a line: it keeps the commas between them.
 universe              = vanilla
 executable            = paper/g_job.sh
-arguments             = $(win) $(tag) $(a) $(b) $(ra) $(dec)
+arguments             = $(win) $(tag) $(a) $(b) $(ra) $(dec) $(COINC:4)
 accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
 accounting_group_user = daniel.sentenac
 request_cpus          = 4
@@ -16,8 +18,8 @@ should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
 transfer_input_files  = raven_kn, runs_b/manifests/$(win).json, runs_g/inj/$(tag).json, $(frames)
 transfer_output_files = $(tag)_targeted_result.json
-transfer_output_remaps = "$(tag)_targeted_result.json = runs_g/results/$(tag)_targeted_result.json"
-output                = logs/g/$(tag).out
-error                 = logs/g/$(tag).err
-log                   = logs/g_jobs.log
+transfer_output_remaps = "$(tag)_targeted_result.json = $(RUNS:runs_g)/results/$(tag)_targeted_result.json"
+output                = logs/$(LOGS:g)/$(tag).out
+error                 = logs/$(LOGS:g)/$(tag).err
+log                   = logs/$(LOGS:g)_jobs.log
 queue win, tag, a, b, ra, dec, frames from $(QUEUE:runs_g/queue.txt)

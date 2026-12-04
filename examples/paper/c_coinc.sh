@@ -13,3 +13,8 @@ for S in "$@"; do
     nice python paper/c_coinc.py pairs  --scenario $S --data observing_scenarios --out runs_coinc
     python paper/c_coinc.py report --scenario $S --out runs_coinc
 done
+# The reports of 2026-12-04 (the joint FAR with the searched area, the calibration over all sky positions) were made
+# from the pairs of this run, without a new one:
+#   python paper/c_coinc.py area   --scenario $S --src runs_coinc --out runs_coinc_v2 --data observing_scenarios
+#   python paper/c_coinc.py report --scenario $S --out runs_coinc_v2
+# A new run of `pairs` stores the fraction itself; `area` then adds the exact probabilities only.

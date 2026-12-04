@@ -20,7 +20,7 @@ import numpy as np
 
 from .connection import GraceDbConnector, OpticalTransient
 from .skymap import (distance_overlap, distance_overlap_valid, kn_skymap_3d, read_gw_skymap,
-                     skymap_overlap_integral, write_skymap)
+                     skymap_overlap_integral, skymap_searched_fraction, write_skymap)
 from .treatment.kilonova_evidence import kilonova_evidence
 from .treatment.detectability import (DEFAULT_RANGES_MPC, HORIZON_OVER_RANGE,
                                       assess_detectability, scale_ranges)
@@ -76,15 +76,21 @@ def coinc_far(kn: OpticalTransient, superevent: dict, window: MergerTimeWindow,
     largest range), for the superevent's chirp mass if given (else BNS).
     If the kilonova lies beyond that horizon the factor is not meaningful
     (and the association is implausible on that ground alone).
+
+    ``spatiotemporal_coinc_far`` (RAVEN's, temporal FAR / sky overlap) is an
+    upper bound of the rate of chance coincidences;
+    ``spatiotemporal_area_coinc_far`` (temporal FAR x fraction of the sky at
+    least as probable as the kilonova position) is that rate.
     """
     far_gw = superevent.get("far")
     if not far_gw:
         raise ValueError("RAVEN-KN: superevent has no FAR")
-    sky = dist = None
+    sky = dist = frac = None
     dist_valid = None
     if gw_skymap is not None:
         gw = read_gw_skymap(gw_skymap) if not isinstance(gw_skymap, dict) else gw_skymap
         sky = skymap_overlap_integral(gw["PROB"], kn.ra, kn.dec, gw.get("nested", True))
+        frac = skymap_searched_fraction(gw["PROB"], kn.ra, kn.dec, gw.get("nested", True))
         if post is not None and "DISTMU" in gw:
             d_ref = HORIZON_OVER_RANGE * max(scale_ranges(ranges_mpc, chirp_mass_msun).values())
             dist = distance_overlap(gw, kn.ra, kn.dec, post, d_ref_mpc=d_ref)
@@ -92,7 +98,7 @@ def coinc_far(kn: OpticalTransient, superevent: dict, window: MergerTimeWindow,
     rate_note = "given"
     if kn_rate is None:     # from the optical transient: spectroscopic class, classifier score, filter
         kn_rate, rate_note = candidate_rate(kn, score_survival=score_survival)
-    out = coinc_far_kn(window.duration, far_gw, kn_rate, sky, dist)
+    out = coinc_far_kn(window.duration, far_gw, kn_rate, sky, dist, sky_fraction=frac)
     out["kn_rate_note"] = rate_note
     out["distance_overlap_valid"] = dist_valid
     if dist_valid is False:

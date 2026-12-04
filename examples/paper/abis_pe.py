@@ -20,6 +20,10 @@ kilonova does not tell them apart. Both are cut to the intervals of the bin.
     python abis_pe.py plan    --a runs_a --out runs_abis      choice, requests, samples, list of jobs
     condor_submit paper/abis_jobs.sub                         (from ~/raven_kn_paper)
     python abis_pe.py collect --out runs_abis                 distances and viewing angles against the truth
+
+Runs made with another likelihood (abis_jobs.sub with OPTS=like=multiband SUFFIX=_multiband OUT=runs_abis_exact):
+
+    python abis_pe.py collect --out runs_abis_exact --chosen runs_abis/chosen.json --suffix _multiband
 """
 import argparse
 import json
@@ -102,12 +106,12 @@ def _load(p: Path):
         return None
 
 
-def cmd_collect(out: Path):
-    chosen = json.loads((out / "chosen.json").read_text())
+def cmd_collect(out: Path, chosen_file: Path = None, suffix: str = ""):
+    chosen = json.loads((chosen_file or out / "chosen.json").read_text())
     rows, missing = [], 0
     for c in chosen:
         for m in MODES:
-            label = c["tag"] + ("_samples" if m == "em_samples" else "") + ("_pe_gw" if m == "gw" else "_pe_em")
+            label = c["tag"] + ("_samples" if m == "em_samples" else "") + suffix + ("_pe_gw" if m == "gw" else "_pe_em")
             s, th = _load(out / c["tag"] / f"{label}_pe_summary.json"), _load(out / c["tag"] / f"{label}_pe_samples.json")
             if not s or not th:
                 missing += 1
@@ -156,8 +160,10 @@ def main():
     ap.add_argument("--a", type=Path, default=Path("runs_a"), help="plan: the directory of block A")
     ap.add_argument("--out", type=Path, default=Path("runs_abis"))
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--chosen", type=Path, default=None, help="collect: the choice of injections (default <out>/chosen.json)")
+    ap.add_argument("--suffix", default="", help="collect: what the options of the jobs added to the labels (_multiband)")
     a = ap.parse_args()
-    cmd_plan(a.a, a.out, a.seed) if a.cmd == "plan" else cmd_collect(a.out)
+    cmd_plan(a.a, a.out, a.seed) if a.cmd == "plan" else cmd_collect(a.out, a.chosen, a.suffix)
 
 
 if __name__ == "__main__":

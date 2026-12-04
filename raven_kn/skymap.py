@@ -9,6 +9,9 @@
 * :func:`skymap_overlap_integral` uses ``ligo.raven``'s own implementation
   when installed, so values are identical to RAVEN's; a flat-map fallback is
   provided otherwise.
+* :func:`skymap_searched_fraction` is the fraction of the sky at least as
+  probable as the kilonova position: the probability that a random position
+  does as well, which the inverse of the overlap only bounds from above.
 * :func:`distance_overlap` is the distance analogue of the sky overlap: how
   much more probable the GW distance in the kilonova's direction is under
   the kilonova distance than under the prior.
@@ -137,6 +140,25 @@ def skymap_overlap_integral(gw_prob: np.ndarray, ra: float, dec: float,
         nside = hp.npix2nside(len(gw_prob))
         ipix = hp.ang2pix(nside, ra, dec, lonlat=True, nest=nested)
         return float(gw_prob[ipix] * len(gw_prob) / np.sum(gw_prob))
+
+
+def skymap_searched_fraction(gw_prob: np.ndarray, ra: float, dec: float,
+                             nested: bool = True) -> float:
+    """Fraction of the sky where the GW map is at least as probable as at
+    (ra, dec): the searched area over 4 pi, for a flat map.
+
+    For a position unrelated to the GW event (uniform on the sky) this
+    fraction is uniform between 0 and 1, whatever the map: it is the
+    probability that chance does as well, so ``temporal FAR x fraction`` is
+    the rate of chance coincidences at least as well placed. The inverse of
+    :func:`skymap_overlap_integral` is only an upper bound of it (Markov:
+    the overlap has mean 1 over the sky, and overlap x fraction is the
+    probability enclosed at most, so never above 1). 1 where the map is
+    zero."""
+    p = np.abs(np.asarray(gw_prob, dtype=float))
+    nside = hp.npix2nside(len(p))
+    ipix = hp.ang2pix(nside, ra, dec, lonlat=True, nest=nested)
+    return float(np.count_nonzero(p >= p[ipix]) / len(p))
 
 
 def conditional_distance(gw: dict, ra: float, dec: float,

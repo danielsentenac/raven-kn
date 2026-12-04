@@ -9,6 +9,13 @@ Two situations:
   kilonova distance is known, the GW sky map gives a distance per
   direction). For kilonovae ``th - tl`` is the t0 window (hours to days)
   instead of seconds, which is why a narrow window matters.
+  RAVEN's sky term is an upper bound of the rate of chance coincidences,
+  not that rate: unrelated positions reach an overlap I with a probability
+  of at most 1 / I, and of much less for a real sky map (measured on
+  simulated chance pairs, ``examples/paper/c_coinc.py``: 6 to 9 times
+  less). The rate itself is the temporal FAR times the fraction of the sky
+  at least as probable as the kilonova position
+  (``spatiotemporal_area_coinc_far``); it is never above RAVEN's value.
 * **Targeted search result** (PyCBC/PyGRB-like on-source/off-source): the
   p-value of the loudest on-source trigger from the off-source background,
   then converted into a joint FAR with RAVEN's "SubGRBTargeted" product
@@ -66,11 +73,17 @@ def candidate_rate(kn, base_rate: float = DEFAULT_KN_CANDIDATE_RATE,
 
 def coinc_far_kn(window_s: float, far_gw: float, kn_rate: float = DEFAULT_KN_CANDIDATE_RATE,
                  sky_overlap: Optional[float] = None,
-                 distance_overlap: Optional[float] = None) -> dict:
+                 distance_overlap: Optional[float] = None,
+                 sky_fraction: Optional[float] = None) -> dict:
     """RAVEN-style joint FAR for a GW candidate inside a kilonova t0 window.
 
     Returns the same keys as ``ligo.raven.search.coinc_far`` plus the
-    distance-informed one.
+    distance-informed one and, with ``sky_fraction`` (the fraction of the sky
+    at least as probable as the kilonova position,
+    :func:`raven_kn.skymap.skymap_searched_fraction`),
+    ``spatiotemporal_area_coinc_far`` = temporal FAR x that fraction: the
+    rate of chance coincidences in time at least as well placed on the sky,
+    of which ``spatiotemporal_coinc_far`` is an upper bound.
     """
     if window_s <= 0:
         raise ValueError("window must be positive")
@@ -82,7 +95,9 @@ def coinc_far_kn(window_s: float, far_gw: float, kn_rate: float = DEFAULT_KN_CAN
     return {"temporal_coinc_far": temporal,
             "spatiotemporal_coinc_far": spatiotemporal,
             "spatiotemporal_distance_coinc_far": full,
+            "spatiotemporal_area_coinc_far": temporal * sky_fraction if sky_fraction is not None else None,
             "skymap_overlap": sky_overlap,
+            "skymap_searched_fraction": sky_fraction,
             "distance_overlap": distance_overlap,
             "window_s": window_s, "kn_rate": kn_rate, "far_gw": far_gw}
 

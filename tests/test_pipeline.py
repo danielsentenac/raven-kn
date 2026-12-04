@@ -7,7 +7,8 @@ from raven_kn.connection import (FinkConnector, GraceDbConnector, OpticalTransie
                                  PhotometryPoint, Redshift, ViewingAngleMeasurement, gps_to_mjd)
 from raven_kn.search import assess, calc_signif_gracedb, coinc_far, search
 from raven_kn.skymap import (ansatz_from_moments, distance_overlap, kn_skymap_3d,
-                             read_gw_skymap, skymap_overlap_integral, write_skymap)
+                             read_gw_skymap, skymap_overlap_integral, skymap_searched_fraction,
+                             write_skymap)
 from raven_kn.treatment import (combine_subsegments, posterior_for, targeted_far,
                                 targeted_pvalue, window_from_bracket, window_from_grb)
 from raven_kn.treatment.far import coinc_far_kn
@@ -116,6 +117,33 @@ def test_skymap_roundtrip_and_overlaps(tmp_path):
     # a GW map pointing to 400 Mpc disfavours the association
     gw_far = dict(gw, DISTMU=np.where(np.isfinite(gw["DISTMU"]), 400.0, np.inf))
     assert distance_overlap(gw_far, kn.ra, kn.dec, post) < 1e-3
+
+
+def test_searched_fraction_is_the_chance_probability_the_overlap_bounds():
+    import healpy as hp
+    nside = 32
+    npix = hp.nside2npix(nside)
+    # a Gaussian blob of 10 degrees on the sky
+    ang = hp.rotator.angdist(hp.pix2ang(nside, np.arange(npix), nest=True, lonlat=True), [197.45, -23.38], lonlat=True)
+    prob = np.exp(-0.5 * (ang / np.radians(10)) ** 2)
+    prob /= prob.sum()
+    assert skymap_searched_fraction(np.full(npix, 1 / npix), 10.0, 20.0) == 1.0        # uninformative map
+    assert skymap_searched_fraction(prob, 197.45, -23.38) == pytest.approx(1 / npix)   # at the maximum
+    # unrelated positions: the fraction is uniform, and overlap x fraction never exceeds 1
+    rng = np.random.default_rng(0)
+    ra, dec = rng.uniform(0, 360, 4000), np.degrees(np.arcsin(rng.uniform(-1, 1, 4000)))
+    s = np.array([skymap_searched_fraction(prob, a, d) for a, d in zip(ra, dec)])
+    ov = np.array([skymap_overlap_integral(prob, a, d) for a, d in zip(ra, dec)])
+    assert np.mean(s <= 0.1) == pytest.approx(0.1, abs=0.02) and np.mean(s <= 0.01) == pytest.approx(0.01, abs=0.006)
+    assert ov.mean() == pytest.approx(1, abs=0.15) and (ov * s).max() <= 1 + 1e-9
+    # so the rate of chance pairs below a joint FAR x is x with the area form, well below x with 1 / overlap
+    c = 20.0                                                                           # temporal FAR / x
+    assert np.mean(s <= 1 / c) * c == pytest.approx(1, abs=0.2)
+    assert np.mean(ov >= c) * c < 0.5
+    res = coinc_far_kn(86400, 1e-7, sky_overlap=50.0, sky_fraction=0.004)
+    assert res["spatiotemporal_area_coinc_far"] == pytest.approx(res["temporal_coinc_far"] * 0.004)
+    assert res["spatiotemporal_area_coinc_far"] <= res["spatiotemporal_coinc_far"]
+    assert coinc_far_kn(86400, 1e-7)["spatiotemporal_area_coinc_far"] is None
 
 
 def test_coinc_far_scales_with_window():
