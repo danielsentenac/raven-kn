@@ -157,13 +157,15 @@ N_SLIDES, NOISE_FLOOR = 200, 5.0
 
 
 def window_slides(subs: list, leave_out_removed: bool = True) -> dict:
-    """p-value of a whole window from its time slides, without a trials factor.
+    """Legacy window score: the maximum over sub-segments includes the window trials.
 
     Slide k applied to every sub-segment is one realisation of the window without a signal. The
     statistic of a sub-segment is its loudest candidate divided by the loudest of its own (other)
     slides: above 1 for a signal, about 1 for a glitch, whose slides are as loud. The statistic of the
     window is the largest over its sub-segments; its p-value is its rank among the same quantity of
-    the 200 slides. ``snr_for_p01``: per sub-segment, the on-source statistic that would bring the
+    the 200 slides. Zero lag is absent from the slide denominators; this is not fully symmetric.
+    See window_significance.py for the unremoved, symmetric validation statistic.
+    ``snr_for_p01``: per sub-segment, the on-source statistic that would bring the
     window to p <= 0.01 (above all slides of the window but one)."""
     full = [s for s in subs if len(s.get("background") or []) == N_SLIDES]
     # a loud candidate seen in two detectors is removed from the slides of its sub-segment (hierarchical
@@ -190,13 +192,40 @@ def window_slides(subs: list, leave_out_removed: bool = True) -> dict:
                          "mchirp": s["loudest_mchirp"], "rho_ifo": s["loudest_rho_ifo"]} for s in removed]}
 
 
+def window_pool(subs: list, pool: list) -> dict:
+    """p-value of a window from sub-segments searched elsewhere, for what the slides cannot judge.
+
+    A signal seen by one detector alone is as loud in every slide of its sub-segment: its p-value from
+    the slides is never small. Its background has to come from other data. Statistic of the window: its
+    loudest candidate. ``pool``: the loudest candidates of sub-segments outside the window, searched the
+    same way (here those of the other windows of the block; for an event, data before its window). With
+    k of the M of the pool as loud as the candidate, one sub-segment reaches it with probability
+    (k + 1) / (M + 1) and a window of N sub-segments with 1 - (1 - that)^N: at best about N / M, the
+    length searched over the length of the background. The sub-segments of the window itself cannot be
+    the background: the loudest of them is always the first of its own window."""
+    full = [s for s in subs if len(s.get("background") or []) == N_SLIDES]
+    if not full or not len(pool):
+        return {}
+    best = max(full, key=lambda s: s["loudest_rho_net"])
+    k = int(np.sum(np.asarray(pool, dtype=float) >= best["loudest_rho_net"]))
+    one = (k + 1) / (len(pool) + 1)
+    return {"p_window_pool": float(1 - (1 - one) ** len(full)), "pool_statistic": best["loudest_rho_net"],
+            "pool_gps": best["loudest_gps"], "pool_louder": k, "pool_size": len(pool), "pool_n": len(full),
+            "pool_floor": float(1 - (1 - 1 / (len(pool) + 1)) ** len(full))}
+
+
+def both(p_slides: float, p_pool: float) -> float:
+    """One p-value from the two: the smaller, doubled for having looked at two."""
+    return float(min(1.0, 2 * min(p_slides, p_pool)))
+
+
 def cmd_collect(out: Path, logs: Path, cores: int = 4):
     """Per window: time searched, loudest candidate, p-value over its sub-segments with the trials
     factor (as ``raven_kn.targeted.search.merge_results``), cost. Over all sub-segments: is the
     p-value uniform, as it must be without a signal?"""
     import re
     windows = json.loads((out / "windows.json").read_text())
-    rows, subs_all, missing = [], [], 0
+    rows, subs_all, missing, kept = [], [], 0, {}
     for w in windows:
         subs, wall, n_jobs = [], 0.0, 0
         for c in w.get("chunks", []):
@@ -225,9 +254,21 @@ def cmd_collect(out: Path, logs: Path, cores: int = 4):
                      "loudest_gps": best["loudest_gps"] if best else None,
                      "core_hours": wall * cores / 3600, **window_slides(valid)})
         subs_all += [(len(s["ifos"]), s["p_value"], len(s["background"])) for s in valid]
+        kept[w["id"]] = [s for s in valid if len(s["background"]) == N_SLIDES]
+    for r in rows:      # the other windows of the block as the background of this one
+        pool = [s["loudest_rho_net"] for k, v in kept.items() if k != r["id"] for s in v]
+        # here nothing is left out: a candidate removed from its slides is judged like the others
+        ws = window_slides(kept[r["id"]], leave_out_removed=False)
+        wp = window_pool(kept[r["id"]], pool)
+        if ws and wp:
+            r.update(wp, p_window_slides_all=ws["p_window_slides"], p_window_both=both(ws["p_window_slides"], wp["p_window_pool"]))
     (out / "results.json").write_text(json.dumps(rows, indent=1))
     done = [r for r in rows if r["subsegments"]]
     t = ["# Long windows (block B)", "",
+         "Provisional legacy significance. The primary table excludes sub-segments with hierarchical "
+         "candidate removal; the pooled/combined table includes them, as G does. Partial windows may "
+         "appear here. Use `b_significance.py` for calibration on complete windows with unmodified slides "
+         "and symmetric normalization; these tables alone do not validate the p <= 0.01 tail.", "",
          f"{len(rows)} windows, {sum(r['jobs'] for r in rows)} jobs with a result, {missing} missing. "
          f"{len(subs_all)} sub-segments of 1024 s searched with two detectors or more.", "",
          "| Window | length (h) | searched (h) | with three detectors (h) | sub-segments | loudest | smallest p | p of the window | core-hours |",
@@ -259,7 +300,8 @@ def cmd_collect(out: Path, logs: Path, cores: int = 4):
     if ws:
         pv = np.array([r["p_window_slides"] for r in ws])
         t += ["", "## p-value of a window from its time slides", "",
-              "Slide k over the whole window is one realisation of the window without a signal: no trials factor. "
+              "Slide k over the whole window is one background realization; maximizing over sub-segments "
+              "includes the window trials in the statistic. "
               "Statistic of a sub-segment: its loudest candidate over the loudest of its own slides; of the window: "
               "the largest over its sub-segments. The smallest p-value is 1/201 whatever the length.", "",
               "| Window | length (h) | p from the slides | p with the trials factor | largest ratio | statistic there | "
@@ -285,6 +327,29 @@ def cmd_collect(out: Path, logs: Path, cores: int = 4):
                          f"{np.median([r['snr_for_p01'][1] for r in rs]):.1f} "
                          f"(from {min(r['snr_for_p01'][1] for r in rs):.1f} to {max(r['snr_for_p01'][1] for r in rs):.1f}); "
                          f"ratio needed {np.median([r['ratio_for_p01'] for r in rs]):.2f}.")
+    wp = [r for r in done if "p_window_pool" in r]
+    if wp:
+        t += ["", "## p-value of a window from the sub-segments of the other windows", "",
+              "For a candidate the slides cannot judge (a signal in one detector alone is as loud in every slide). "
+              "Statistic of the window: its loudest candidate; background: the loudest candidates of the sub-segments of the "
+              "other windows, searched the same way. Its smallest value is about the number of sub-segments of the window "
+              "over that of the background. Both: the smaller of the two p-values, doubled.", "",
+              "| Window | length (h) | sub-segments | loudest candidate | as loud in the background | p from the other windows | "
+              "its smallest value | p from the slides | both |", "|---|---|---|---|---|---|---|---|---|"]
+        for r in wp:
+            t.append(f"| {r['id']} | {r['hours']:.0f} | {r['pool_n']} | {r['pool_statistic']:.2f} | "
+                     f"{r['pool_louder']} of {r['pool_size']} | {r['p_window_pool']:.3f} | {r['pool_floor']:.3f} | "
+                     f"{r['p_window_slides_all']:.3f} | {r['p_window_both']:.3f} |")
+        for name, key in (("from the other windows", "p_window_pool"), ("both", "p_window_both")):
+            pv = np.array([r[key] for r in wp])
+            t += ["", f"{name}, {len(pv)} windows: below 0.1: {int(np.sum(pv <= 0.1))} (expected {0.1 * len(pv):.1f}); below 0.5: "
+                  f"{int(np.sum(pv <= 0.5))} (expected {0.5 * len(pv):.1f}); median {np.median(pv):.2f}."]
+        for hours in LENGTHS_H:
+            rs = [r for r in wp if r["hours"] == hours]
+            if rs:
+                t.append(f"- {hours:.0f} h: smallest p-value from the other windows, median {np.median([r['pool_floor'] for r in rs]):.3f}; "
+                         f"statistic above which it is reached: {max(r['pool_statistic'] for r in wp):.1f} (the loudest "
+                         "candidate of the block).")
     (out / "report.md").write_text("\n".join(t) + "\n")
     print("\n".join(t))
 

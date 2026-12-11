@@ -110,6 +110,13 @@ def main(argv=None):
     g.add_argument("--coinc-threshold", type=float, default=None,
                    help="a candidate needs two detectors above this SNR (default 4; 0: one detector "
                         "is enough)")
+    g.add_argument("--single-detector", action="store_true",
+                   help="search also the data where one detector alone is observing (no time slides: "
+                        "its significance needs --n-offsource or other windows of the same detector)")
+    g.add_argument("--no-gate-veto", action="store_true",
+                   help="keep the candidates whose time falls inside a gate. For a window of seconds: a "
+                        "glitch gated on the merger itself then leaves most of a long signal (the veto "
+                        "is for long windows, where what a gate leaves reaches an SNR of 7 to 10)")
     g.add_argument("--pe", choices=["em", "gw", "both"],
                    help="after the search, Bilby parameter estimation of the loudest candidate at the "
                         "EM sky position: em = EM distance and inclination priors, gw = distance "
@@ -530,6 +537,10 @@ def main(argv=None):
             kw["polarisation"] = args.polarisation
         if args.coinc_threshold is not None:
             kw["coinc_threshold"] = args.coinc_threshold
+        if args.single_detector:
+            kw["single_detector"] = True
+        if args.no_gate_veto:
+            kw["gate_veto"] = False
         if args.request:
             cfg = TargetedSearchConfig.from_request(args.request, **kw)
         else:

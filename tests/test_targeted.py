@@ -482,3 +482,66 @@ def test_gated_chisq_on_the_stretch_agrees():
     assert new.gates["L1"] and abs(new.loudest_gps - old.loudest_gps) < 1e-3
     assert new.loudest_rho_net == pytest.approx(old.loudest_rho_net, rel=0.01)
     assert max(new.background) == pytest.approx(max(old.background), rel=0.03)
+
+
+def _one(statistic, **kw):
+    return TargetedSearchConfig(**{**_cfg().__dict__, "ifos": ("H1",), "statistic": statistic,
+                                   "n_offsource": 4, **kw})
+
+
+@pytest.mark.parametrize("statistic", ["network", "coherent"])
+def test_single_detector_is_searched_only_on_request(statistic):
+    """One detector with data: skipped by default; with ``single_detector`` the
+    signal is its loudest candidate, there is no slide, and its p-value comes
+    from the off-source trials of the same detector."""
+    fetch = synthetic_fetcher(inject=True, distance_mpc=60)
+    off = run(_one(statistic), fetch, progress=False).subsegments[0]
+    assert off.loudest_rho_net == 0 and "fewer than two" in off.notes and not off.offsource
+    s = run(_one(statistic, single_detector=True), fetch, progress=False).subsegments[0]
+    assert s.ifos == ["H1"] and abs(s.loudest_gps - T_INJ) < 0.05
+    assert s.loudest_rho_net > 10 and not s.background and s.p_value == 1.0
+    assert s.loudest_rho_net == pytest.approx(s.loudest_rho_ifo["H1"], rel=0.2)
+    assert "one detector" in s.notes
+    assert len(s.offsource) == 4 and max(s.offsource) < 9
+    assert s.p_value_offsource == pytest.approx(1 / 5)
+
+
+def test_single_detector_trials_use_that_detector_alone():
+    """On-source H1 alone (L1 has no data there), off-source both: the trials
+    are searched with H1 alone, as the on-source is."""
+    inner = synthetic_fetcher(inject=True, distance_mpc=60)
+    cfg = TargetedSearchConfig(**{**_cfg().__dict__, "statistic": "coherent", "n_offsource": 2,
+                                  "single_detector": True})
+    asked = []
+
+    def fetch(ifo, start, end):
+        asked.append((ifo, start))
+        if ifo == "L1" and start < cfg.gps_end and end > cfg.gps_start:
+            raise ValueError("no data")
+        return inner(ifo, start, end)
+
+    s = run(cfg, fetch, progress=False).subsegments[0]
+    assert s.ifos == ["H1"] and len(s.offsource) == 2
+    assert not [a for a in asked if a[0] == "L1" and a[1] > cfg.gps_end]
+
+
+def test_two_detectors_unchanged_by_single_detector_option():
+    a = run(_cfg(), synthetic_fetcher(inject=True), progress=False).subsegments[0]
+    b = run(TargetedSearchConfig(**{**_cfg().__dict__, "single_detector": True}),
+            synthetic_fetcher(inject=True), progress=False).subsegments[0]
+    assert (a.loudest_rho_net, a.loudest_gps, a.background) == (b.loudest_rho_net, b.loudest_gps, b.background)
+
+
+def test_glitch_gated_on_the_merger_one_detector():
+    """One detector, a glitch gated on the merger itself. The gate removes the
+    last half second of a signal tens of seconds long: without the veto of the
+    candidates inside a gate most of it is found, with the veto none of it."""
+    clean = run(_one("coherent", single_detector=True, n_offsource=0),
+                synthetic_fetcher(inject=True, distance_mpc=60), progress=False).subsegments[0]
+    fetch = _spiked(synthetic_fetcher(inject=True, distance_mpc=60), ifo="H1", dt=0.0)
+    base = dict(single_detector=True, n_offsource=0, gate_threshold=50.0)
+    kept = run(_one("coherent", gate_veto=False, **base), fetch, progress=False).subsegments[0]
+    lost = run(_one("coherent", **base), fetch, progress=False).subsegments[0]
+    assert kept.gates["H1"] and abs(kept.loudest_gps - T_INJ) < 0.01
+    assert kept.loudest_rho_net > 0.75 * clean.loudest_rho_net
+    assert abs(lost.loudest_gps - T_INJ) > 1 and lost.loudest_rho_net < 7

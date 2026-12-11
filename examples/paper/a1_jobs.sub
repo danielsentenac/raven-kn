@@ -1,0 +1,25 @@
+# Block A with one detector alone: one job per line of runs_single_20261207/a/queue.txt (written from
+# runs_a/queue.txt, see a_single.py). Submit from ~/raven_kn_paper. The package is the copy with
+# --single-detector and --no-gate-veto.
+universe              = vanilla
+executable            = runs_single_20261207/a1_job.sh
+arguments             = $(site) $(kind) $(cfg) $(bin) $(inj) $(det) $(frame)
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+request_cpus          = 4
+request_memory        = 6 GB
+request_disk          = 3 GB
++DESIRED_Sites        = "LIGO-CIT"
++flock_local          = True
+MY.POOLS              = "IGWN,CIT"
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT
+D                     = runs_single_20261207/a/$(site)
+LABEL                 = $(kind)_$(tag)_$(det)
+transfer_input_files  = runs_single_20261207/code/raven_kn, runs_a/$(site)/req_b$(bin).json, $(injfile), runs_a/frames/$(frame)
+transfer_output_files = $(LABEL)_targeted_result.json
+transfer_output_remaps = "$(LABEL)_targeted_result.json = $(D)/$(LABEL)_targeted_result.json"
+output                = logs/single_a/$(site)_$(LABEL).out
+error                 = logs/single_a/$(site)_$(LABEL).err
+log                   = logs/single_a_jobs.log
+queue site, kind, cfg, bin, inj, tag, injfile, det, frame from runs_single_20261207/a/queue.txt

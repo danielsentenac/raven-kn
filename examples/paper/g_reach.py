@@ -30,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
-from b_long import LEAD_S, TAIL_S, window_slides
+from b_long import LEAD_S, TAIL_S, both, window_pool, window_slides
 
 IFOS = ("H1", "L1", "V1")
 D_RANGE, M_RANGE = (40.0, 600.0), (1.2, 1.6)
@@ -38,12 +38,14 @@ CATALOGUE = ((7, 0.0), (8, 0.09), (9, 0.31), (10, 0.65), (11, 0.90), (12, 0.94),
 ALPHAS = (0.01, 0.05)
 
 
-def _valid_subs(b_dir: Path, w: dict) -> list:
+def _valid_subs(b_dir: Path, w: dict, require_complete: bool = False):
     out = []
     for c in w.get("chunks", []):
         try:
             r = json.loads((b_dir / "results" / f"{c['tag']}_targeted_result.json").read_text())
         except (OSError, ValueError):
+            if require_complete:
+                return None
             continue
         out += [s for s in r["subsegments"] if len(s.get("background") or []) == 200]
     return out
@@ -93,37 +95,66 @@ def cmd_collect(b_dir: Path, out: Path):
     plan = json.loads((out / "plan.json").read_text())
     windows = {w["id"]: w for w in json.loads((b_dir / "windows.json").read_text())}
     base = {}
-    rows, missing = [], 0
+    every = {k: _valid_subs(b_dir, w, require_complete=True) for k, w in windows.items()}
+    rows, missing, pending_background = [], 0, 0
     for p in plan:
         try:
             r = json.loads((out / "results" / f"{p['tag']}_targeted_result.json").read_text())
         except (OSError, ValueError):
             missing += 1
             continue
+        if not every[p["window"]]:
+            pending_background += 1
+            continue
         if p["window"] not in base:
-            base[p["window"]] = _valid_subs(b_dir, windows[p["window"]])
+            base[p["window"]] = every[p["window"]]
         s = r["subsegments"][0]
         o = ((r["config"].get("injections") or [{}])[0].get("optimal_snr")) or {}
         net = o.get("network") or math.sqrt(sum(v ** 2 for k, v in o.items() if k in IFOS))
         row = {**{k: p[k] for k in ("tag", "window", "hours", "distance_mpc", "inclination", "mass1", "mass2", "ifos")},
-               "optimal_snr": net, "statistic": s["loudest_rho_net"], "at_time": abs(s["loudest_gps"] - p["gps"]) < 0.1,
+               "optimal_snr": net, "optimal_snr_ifo": {k: v for k, v in o.items() if k in IFOS},
+               "statistic": s["loudest_rho_net"], "at_time": abs(s["loudest_gps"] - p["gps"]) < 0.1,
                "p_sub": s["p_value"], "removed": "loudest removed" in s.get("notes", ""), "p_window": 1.0, "window_at_time": False}
         if len(s.get("background") or []) == 200:
             subs = [x for x in base[p["window"]] if x["gps_start"] != s["gps_start"]] + [s]
             ws = window_slides(subs, leave_out_removed=False)
             row.update(p_window=ws["p_window_slides"], window_at_time=abs(ws["ratio_gps"] - p["gps"]) < 0.1,
                        ratio=ws["ratio"])
+            # what the slides cannot judge (a signal in one detector alone): the loudest candidate of the window
+            # against the sub-segments of the other windows; then the smaller of the two p-values, doubled
+            wp = window_pool(subs, [x["loudest_rho_net"] for k, v in every.items() if k != p["window"] and v for x in v])
+            if wp:
+                at = [row["window_at_time"], abs(wp["pool_gps"] - p["gps"]) < 0.1]
+                ps = [row["p_window"], wp["p_window_pool"]]
+                row.update(p_pool=wp["p_window_pool"], pool_at_time=at[1], pool_floor=wp["pool_floor"],
+                           p_both=both(*ps), both_at_time=at[int(ps[1] < ps[0])])
         rows.append(row)
     (out / "results.json").write_text(json.dumps(rows, indent=1))
+    if not rows:
+        message = (f"# Reach of the targeted search beyond the all-sky searches (block G)\n\n"
+                   f"No injections ready for window-level analysis: {missing} missing injection outputs, "
+                   f"{pending_background} waiting for a complete B window (all planned output files; "
+                   "eligible sub-segments have 200 slides).\n")
+        (out / "report.md").write_text(message)
+        print(message)
+        return
     d = np.array([r["distance_mpc"] for r in rows])
     snr = np.array([r["optimal_snr"] for r in rows])
     w = d ** 3
     found = {a: np.array([r["window_at_time"] and r["p_window"] <= a for r in rows], dtype=float) for a in ALPHAS}
+    # with the second p-value where the block was searched so that it exists (enough other windows)
+    two = any("p_both" in r for r in rows)
+    found2 = {a: np.array([r.get("both_at_time", False) and r.get("p_both", 1.0) <= a for r in rows], dtype=float) for a in ALPHAS}
     sub = np.array([r["at_time"] and r["p_sub"] <= 1 / 201 + 1e-9 for r in rows], dtype=float)
     a8 = (snr >= 8).astype(float)
     cat = np.array([_allsky(x) for x in snr])
     t = ["# Reach of the targeted search beyond the all-sky searches (block G)", "",
-         f"{len(rows)} injections with a result, {missing} missing; {len({r['window'] for r in rows})} windows.", "",
+         f"{len(rows)} injections ready, {missing} missing, {pending_background} waiting for a complete B window; "
+         f"{len({r['window'] for r in rows})} windows.", "",
+         "Provisional legacy significance: slides may have had the loudest candidate removed. "
+         "Use `b_significance.py` to compare against unmodified slides with symmetric normalization. "
+         "Incomplete noise windows are excluded; the pooled background uses completed windows only. "
+         "As in the original window statistic, coverage includes only sub-segments with 200 slides.", "",
          "| Optimal network SNR | injections | found, window p <= 0.01 | window p <= 0.05 | above all slides of its sub-segment | "
          "all-sky, SNR >= 8 | all-sky, significant alert (catalogue) |", "|---|---|---|---|---|---|---|"]
     edges = [0, 5, 6, 7, 8, 9, 10, 12, 1e9]
@@ -169,6 +200,37 @@ def cmd_collect(b_dir: Path, out: Path):
     t += ["", f"The injections are placed in searched sub-segments only; a window is searched over "
           f"{100 * np.median([sum(x['gps_end'] - x['gps_start'] for x in v) / 3600 / windows[k]['hours'] for k, v in base.items()]):.0f} % "
           "of its length (median), and a signal outside is not found."]
+    if two:
+        floors = [r["pool_floor"] for r in rows if "pool_floor" in r]
+        t += ["", "## With the background of the other windows", "",
+              "A signal in one detector alone is as loud in every slide and the slides never make it significant. Second "
+              "p-value: the loudest candidate of the window against the loudest candidates of the sub-segments of the other "
+              "windows (`b_long.window_pool`); then the smaller of the two, doubled. Its smallest value is about the length "
+              f"of the window over that of the background: median {np.median(floors):.3f} here "
+              f"(from {min(floors):.3f} to {max(floors):.3f}).", "",
+              "| Optimal network SNR | injections | slides alone, p <= 0.01 | p <= 0.05 | both, p <= 0.01 | p <= 0.05 | "
+              "all-sky, SNR >= 8 |", "|---|---|---|---|---|---|---|"]
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            m = (snr >= lo) & (snr < hi)
+            if m.any():
+                t.append(f"| {lo:g} to {hi:g} | {int(m.sum())} | " + " | ".join(f"{x[m].mean():.2f}" for x in
+                         (found[0.01], found[0.05], found2[0.01], found2[0.05], a8)) + " |")
+        nd = np.array([len(r["ifos"]) for r in rows])
+        second = np.array([sorted(r["optimal_snr_ifo"].values())[-2] if len(r.get("optimal_snr_ifo") or {}) > 1 else 0.0 for r in rows])
+        t += ["", "| Injections | number | slides alone, p <= 0.05 | both, p <= 0.05 | all-sky, SNR >= 8 |", "|---|---|---|---|---|"]
+        for name, m in (("second detector below 4 (optimal SNR)", second < 4), ("second detector at 4 or more", second >= 4),
+                        ("two detectors observing", nd == 2), ("three detectors observing", nd == 3)):
+            if m.any():
+                t.append(f"| {name} | {int(m.sum())} | {found[0.05][m].mean():.2f} | {found2[0.05][m].mean():.2f} | {a8[m].mean():.2f} |")
+        t += ["", "Reach over that of an all-sky search with the two p-values (as above):", "",
+              "| Windows | p at most | against SNR >= 8 | against a significant alert |", "|---|---|---|---|"]
+        for name, sel in [("all", None)] + [(f"{h:.0f} h", hours == h) for h in sorted(set(hours))]:
+            for a in ALPHAS:
+                cells = []
+                for y in (a8, cat):
+                    r = ratio(found2[a], y, sel)
+                    cells.append("-" if r is None else f"{r[0]:.2f} ({r[1]:.2f} to {r[2]:.2f})")
+                t.append(f"| {name} | {a} | " + " | ".join(cells) + " |")
     (out / "report.md").write_text("\n".join(t) + "\n")
     print("\n".join(t))
 

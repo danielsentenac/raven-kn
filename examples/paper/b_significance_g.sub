@@ -1,0 +1,23 @@
+# Four affected pilot injections, isolated code and results; submit on CIT from ~/raven_kn_paper.
+# Prepare the queue with b_significance.py --queue runs_g/queue.txt.
+universe              = vanilla
+priority              = 10
+executable            = paper/g_job.sh
+arguments             = $(win) $(tag) $(a) $(b) $(ra) $(dec) 0
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+request_cpus          = 4
+request_memory        = 8 GB
+request_disk          = 4 GB
++DESIRED_Sites        = "LIGO-CIT"
++flock_local          = True
+MY.POOLS              = "IGWN,CIT"
+should_transfer_files = YES
+when_to_transfer_output = ON_EXIT
+transfer_input_files  = runs_significance_20261204/code/raven_kn, runs_b/manifests/$(win).json, runs_g/inj/$(tag).json, $(frames)
+transfer_output_files = $(tag)_targeted_result.json
+transfer_output_remaps = "$(tag)_targeted_result.json = runs_significance_20261204/g/results/$(tag)_targeted_result.json"
+output                = logs/significance_g/$(tag).out
+error                 = logs/significance_g/$(tag).err
+log                   = logs/significance_g_jobs.log
+queue win, tag, a, b, ra, dec, frames from runs_significance_20261204/audit_c0/rerun_queue.txt

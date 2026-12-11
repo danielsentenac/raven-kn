@@ -48,6 +48,84 @@ the targeted GW search and the parameter estimation of its candidate.
 
 ## Runs for a publication (plan of 2026-11-30)
 
+**Scope of the paper (decided 2026-12-07).** Only the GW search triggered by an EM counterpart (EM to
+GW). That the package also does RAVEN's job (GW to EM, joint FAR) is compatibility, not the subject.
+Two cases, by what the EM pipeline gives, since it sets the window:
+
+| | GRB or neutrino present | Optical only |
+|---|---|---|
+| Window | seconds | many hours to days |
+| Detectors | each one searched separately, glitches in the window gated; one alone is enough | two or more |
+| Significance | off-source trials | time slides, p-value of the window |
+| EM priors in the search | distance, inclination, chirp mass | distance, inclination, chirp mass |
+| Runs so far | A (6 s, three detectors, priors), H (GW170817, pairs; one detector alone 2026-12-07) | B, G (no EM prior, chirp mass 1.0 to 1.5) |
+| Missing | injections with one detector alone against the network; the slides analysis in the same windows to compare | B and G with the EM priors |
+
+Gating in a window of seconds (2026-12-07): over the whole window, the merger included. The search
+rejected a candidate whose time falls inside a gate (`gate_veto`, made for the long windows of block B);
+with it a glitch within 0.5 s of the merger hides the signal. Without it (`--no-gate-veto`) one detector
+keeps 0.81 to 0.86 of the statistic with the glitch gated at -0.4 to 0 s from the merger, 0.95 at +0.2 s
+(synthetic noise, 23.9 without glitch; `runs_single_20261207/code/gate_exp.py` on CIT). In that noise a
+gate alone leaves nothing (5.5); in real data it left 7 to 10: to measure with the off-source trials,
+searched the same way.
+
+Run 1 done (2026-12-07, `examples/paper/REPORT.md`, block A, one detector alone): one detector finds a
+signal from an SNR of 6 to 7 in that detector, with a background no louder than the network's in 6 s;
+19 of 200 are found by one detector and not by the three (two-detector requirement); the distance prior
+brings nothing. Next: the network search without the requirement on the same injections, the slides
+analysis on the same windows, then the hours case with the priors.
+
+**Injections (decided 2026-12-07).** Only sources with an EM counterpart, BNS first, BH-NS when the
+template bank varies the mass ratio and the spin (it has one mass ratio and no spin); no BH-BH. Put at
+the limit of detectability of each detector alone and of each combination, not where a GW alert is
+raised already. O4b data for both cases. Masses, from the literature (checked 2026-12-07):
+
+- Neutron star, largest: about 2.2 to 2.3 (PSR J0740+6620 2.08 +- 0.07; PSR J0952-0607 2.35 +- 0.11,
+  arXiv:2207.05124, 2512.05099; combined constraints 2.2 to 2.3, arXiv:2605.00437; GW170817 2.0 to 2.2).
+  The 3 of the LVK alerts (HasNS) is a convention. Smallest: 1.17 measured (companion of PSR J0453+1559,
+  arXiv:1509.08805; its nature is disputed, arXiv:1909.12318), about 1.1 to 1.2 from supernova theory.
+  Injections: 1.1 to 2.3.
+- Kilonova from a BNS: above a total mass of about 1.41 +- 0.06 times the largest mass (1.3 to 1.7 in
+  arXiv:1307.5191; 0.1 to 0.3 lower for unequal masses) the remnant collapses at once and leaves little
+  ejecta, unequal masses excepted (arXiv:2003.06015). With 2.2 to 2.3: 3.1 to 3.2. Injections flagged
+  at a total mass of 3.2.
+- BH-NS: an EM counterpart needs the star disrupted outside the black hole, set by the mass ratio, the
+  aligned spin of the black hole and the compactness of the star (Foucart et al., arXiv:1807.00011):
+  mass ratio below about 3 without spin, more with a large aligned spin. Lightest black hole seen with
+  a neutron star: GW230529, 3.6 (2.5 to 4.5) with 1.4 (arXiv:2404.04248). To take: black hole of 2.5 or 3
+  to about 10, the EM-bright fraction given with the formula of Foucart.
+
+First campaign, window of seconds (`paper/s_limit.py`, `runs_limit/` on CIT): 20 sites of O4b with the
+three detectors, 7 configurations (each detector alone, each pair, the three), 12 injections per site
+and configuration with an optimal SNR of 4 to 10 in that configuration, masses 1.1 to 2.3, no EM prior,
+chirp mass 0.95 to 2.05 (3440 templates). Then the same with the EM priors.
+
+**Use case, another section of the paper (asked 2026-12-07):** the pipeline applied to the past O4 run
+(O4a to O4c): were there optical candidates worth triggering a GW search? Block D already replayed the
+kilonova test on the Fink ZTF archive of 2020 to 2026 (133 pass, 4 by the light curve alone): to cut to
+the dates of O4, add what the detectors were doing at each candidate, and search. Strain data: O4a and
+O4b public; O4c to check.
+
+To find: the best approach as a function of the EM result. Blocks C and D become secondary (how
+often the search is triggered, and by what).
+
+**Significance audit (2026-12-04):** the B/G campaigns are still on CIT (79863405/79863406).
+The noise results do not validate the 1 % tail: 1/28 original windows, with a 95 % binomial interval
+of 0.0009–0.1835. The normalization asymmetry is conservative, but four recovered G pilot injections
+used candidate-removed backgrounds whose unmodified values were not saved. New coherent outputs save
+them; four isolated reruns are submitted as 79863443. `paper/b_significance.py` compares the legacy
+statistic with symmetric normalization using unmodified slides and only complete windows. The pooled
+component still needs stationarity/exchangeability checks. See the audit section in
+`examples/paper/REPORT.md`; the earlier "calibrated" descriptions below are provisional.
+The four reruns are done (collector 79863446): they reproduce the pilot, and with unmodified slides
+the window p-values are 0.005, 0.010, 0.015 and 0.055 instead of four times 0.005: 2 of 4 found at
+0.01, not 4. To decide: which background block G quotes (removed, unmodified, or both).
+Blocks B and G without the requirement finished on 2026-12-04 (28 windows, 1675 injections): 440
+found at 0.01 with the removal, 407 with unmodified slides; reach 0.84 (0.78 to 0.89) of an all-sky
+search at SNR 8 (with the removal; `g_reach.py` to extend to the unmodified slides). Block A, paired: circular finds 7 the free search misses and loses 1, p = 0.07. All five multibanded PE
+validation runs are now complete; the last EM run has no distance-bound flag, but its viewing-angle
+interval misses the injected value (details in the report).
+
 **What the paper shows** (stated 2026-12-01): how a targeted search for the gravitational waves of a
 kilonova, triggered by an EM pipeline like RAVEN-KN, improves the detectability of binary neutron stars.
 
@@ -72,7 +150,7 @@ on CIT (`~/raven_kn_paper`, scripts in `examples/paper/`).
 | Block | Question | Data (checked public) | State |
 |---|---|---|---|
 | C. Simulated coincidences | do true kilonova + GW pairs pass the joint FAR, how many chance pairs do, is the FAR calibrated | LVK observing scenarios, Zenodo 10.5281/zenodo.18709319 (BAYESTAR multi-order maps, true parameters; 281 BNS in O4-HLV, 530 in O5a-HLV) and the 172 windows of `examples/injections` | done 2026-12-01, see `examples/paper/REPORT.md`: 0.88 of true pairs below one per month, 0.014 of chance pairs; joint FAR 6 to 50 times too conservative |
-| D. Contamination of the kilonova test | how many non-kilonovae pass it per month, and how many simulated kilonovae do | Fink ZTF archive, class "Kilonova candidate": 876 objects, 2020-2026, with Fink's TNS types | done: 133 of 852 pass (129 by Fink's score), 21 within reach, 3 per year; simulated kilonovae: 64 of 86 pass (light curve alone) |
+| D. Contamination of the kilonova test | how many non-kilonovae pass it per month, and how many simulated kilonovae do | Fink ZTF archive, class "Kilonova candidate": 876 objects, 2020-2026, with Fink's TNS types | done, run twice (2026-11-30, 2026-12-04): 133 of 874 pass (129 by Fink's score), 21 within reach, 3 per year, 13 of them supernovae in TNS today; by the light curve alone 4 pass in 7 years (2 supernovae, 2 unclassified), 1 of 945 classified supernovae, 0 of 3109 supernova candidates; simulated kilonovae: 64 of 86 pass. An object without a host redshift cannot pass (110 of the 124 fast ones have none) |
 | A. Weak signals | do the EM priors recover signals a search without them misses | GWOSC O2, August 2017: 366 h with three detectors (1225 sub-segments of 1024 s); to download on CIT (185 GB) | done on 20 sites, 240 injections (`a_inject.py`): 107 of 200 found free, 113 circular, 113 with the distance prior. The distance column is right (checked 2026-12-01, `examples/paper/REPORT.md`): the statistic only rescales the circular one, same candidates, no gain. 9 injections above SNR 8 missed, nearly all their SNR in L1: the two-detector requirement, to confirm |
 | A bis. Parameter estimation | samples against intervals; bias at the edge of the distance prior | same, about 20 of the injections of A | done 2026-12-01 for the EM priors (20 injections): distance within 2 % at the median, intervals and samples alike, samples cover the truth better (18 of 20 against 16); at the edge of the bin the intervals pull the distance to the middle. The runs without EM prior were not valid (distance at 1 Mpc, Bayes factor above the maximum likelihood: the relative binning fails far from its reference point at small distance, checked against the exact likelihood); a distance prior starting at a twentieth of its upper bound does not cure it (9 of 17 on the new bound); a narrower chirp-mass prior does not either (3 of 4 cases on the bound, 2026-12-02): the exact likelihood, or no column without EM prior |
 | F. Redshift prior | detector-frame chirp-mass range, in practice | same, about 20 injections at z = 0.05-0.1 | with A |
@@ -83,6 +161,16 @@ Strategy of the targeted search: one, chosen for a kilonova, in every block that
 (B and G; A is the exception, with its 6 s window and narrow chirp-mass range, and tests the priors alone).
 The all-sky searches are compared with as they are, by SNR and FAR, not imitated. Still to decide for that
 strategy: whether a candidate needs two detectors above SNR 4 (it loses signals seen mostly in one detector).
+
+**One detector observing (asked 2026-12-07).** A kilonova may come while one detector alone is running:
+such data were not searched (in the 30 windows of block B, 576 h of 2489: H1 alone 61 h, L1 alone 195 h,
+Virgo alone 319 h; two or more 1604 h, none 309 h; median window 13 % with one detector, up to 63 %).
+`single_detector` in `TargetedSearchConfig` (`--single-detector`, off by default) searches them: the
+statistic is that detector's SNR reweighted by the chi-square, no slide exists, the p-value comes from
+off-source trials with the same detector alone or, in a campaign, from the other sub-segments of that
+detector. Tests on CIT (`runs_single_20261207/code`). Not run on data yet. To do: the background of each
+detector alone on the block B data (how loud its glitches are after the chi-square), the p-value of a
+window that has both kinds of data, injections in one-detector data.
 
 Known limits: a window of days is never fully observed (median three-detector coverage 31 % in O4b,
 longest stretch 12.9 h); one real event (GW170817); the simulated BNS are farther (median 281 Mpc in O4)

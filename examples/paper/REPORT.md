@@ -8,9 +8,15 @@ submitted) and GW170817 was searched with pairs of detectors (block H, not in th
 their result files are in `results/runs_g/` and `results/runs_h/`. Block F is not started. On 2026-12-04:
 the joint FAR of block C explained and a calibrated one added, the yearly number of mergers in the gap
 computed, the misses of blocks A and G searched again without the two-detector requirement, a likelihood
-that is valid without EM prior found for block A bis. Running on CIT that day: 7 windows of block B
-without the requirement (cluster 79863253), 5 backgrounds of block A (79863251), 5 parameter
-estimations with the multibanded likelihood (79863264).
+that is valid without EM prior found for block A bis, 7 windows of block B searched without the
+requirement, block D replayed with the light curve alone and three control samples. Still running on CIT
+at the earlier handoff: one parameter estimation (s06_i01 with the EM intervals, cluster 79863264),
+and the rest of blocks B and G without the requirement (clusters 79863405 and 79863406; see "Next").
+The final PE validation has since finished: five of five complete. The B/G campaigns continue on CIT;
+the significance audit below adds four isolated pilot reruns (79863443, done: two of the four
+recovered pilot injections stay at p <= 0.01 with unmodified slides). Blocks B and G without the requirement
+finished the same day: 440 of 1675 injections found at p <= 0.01 with the removal, 407 without it;
+reach 0.84 of an all-sky search at SNR 8.
 
 ## Checked on 2026-12-01
 
@@ -34,10 +40,12 @@ come from this requirement and not from the priors, and the optimal network SNR 
 for such signals.
 
 **Verified on 2026-12-04: it is the two-detector requirement.** The 9 were searched again with the
-polarisation free and `--coinc-threshold 0` (`runs_a/<site>/inj_*_free_coinc0_*`). 8 have their loudest
-candidate at the merger, with a statistic of 7.7 to 11.3, above the loudest off-source trial of their
-site (6.4 to 7.8; these trials are still those with the requirement, the ones without it are running).
-With the requirement 4 of them left no candidate and the others one of 4.6 to 6.6. s12 i02 stays missed
+polarisation free and `--coinc-threshold 0` (`runs_a/<site>/inj_*_free_coinc0_*`), with the 100 off-source
+trials of their 5 sites searched the same way. 8 have their loudest candidate at the merger, with a
+statistic of 7.7 to 11.3, above every off-source trial of their site: found. The loudest trial of a site
+is 6.5 to 7.8 without the requirement and 6.4 to 7.8 with it; the median trial is 5.5 to 5.8 without it
+(with it half of the trials or more have no candidate at all). With the requirement 4 of the 9 left no
+candidate and the others one of 4.6 to 6.6. s12 i02 stays missed
 (6.5, 4.4 s from the merger). A test of 2026-12-01 on s03 i00, circular, had shown it already: 8.9 at the
 merger without the requirement, loudest off-source trial 6.2 without it and 5.8 with it. Seen in passing
 and not looked at: in 6 of the 8, H1 is recovered more than 1 below its optimal SNR (2.1 for 5.3 in
@@ -68,8 +76,59 @@ Controls outside the inclination prior: 37 of 40 found with the polarisation fre
 
 - The inclination prior recovers 6 more injections of 200, nearly all below SNR 7. The gain is small.
 - The circular search does not lose the edge-on controls, at least above SNR 8.
+- Injection by injection (2026-12-04, `runs_a/results.json`): the circular search finds 7 that the free
+  one misses and misses 1 that it finds; 106 are found by both, 86 by neither. The 107 and 113 are the same
+  injections and are not two independent fractions: on the 8 that differ, an exact sign test (McNemar)
+  gives p = 0.07. The gain of 6 is not established at 5 %.
 - Loudest off-source trial: free, median 6.62 (6.20 to 7.84); circular, 6.24 (5.53 to 7.48); distance,
   5.33 (2.05 to 6.95).
+
+### One detector alone (2026-12-07): the window of seconds with a single detector observing
+
+The same 240 injections, sites and windows of 6 s, searched with H1 alone and with L1 alone
+(`--single-detector --no-gate-veto`, `a1_job.sh`, `a1_jobs.sub`, `a_single.py`; cluster 79878315, 1120
+jobs, 154 core-hours; `results/a_single_report.md`, `runs_single_20261207/a/` on CIT). Each detector has
+its own 100 off-source trials per site, searched with that detector alone. With one detector the
+polarisation changes nothing (free and circular are the same statistic): two configurations, no prior, and
+the distance and inclination prior. No gate fell in any of the data read, so keeping the candidates inside
+a gate is not tested here.
+
+| Optimal SNR in the detector searched | H1, no prior | H1, distance | L1, no prior | L1, distance |
+|---|---|---|---|---|
+| 0 to 5 | 5/149 | 4/149 | 1/88 | 1/88 |
+| 5 to 6 | 9/27 | 9/27 | 9/34 | 9/34 |
+| 6 to 7 | 10/17 | 10/17 | 22/31 | 22/31 |
+| 7 to 8 | 5/5 | 5/5 | 20/26 | 21/26 |
+| 8 and above | 2/2 | 2/2 | 20/21 | 20/21 |
+| all | 31/200 | 30/200 | 72/200 | 73/200 |
+
+| Optimal network SNR | three detectors, no prior | H1 alone | L1 alone | H1 or L1 alone |
+|---|---|---|---|---|
+| 0 to 6 | 8/59 | 1/59 | 2/59 | 3/59 |
+| 6 to 7 | 12/29 | 1/29 | 5/29 | 6/29 |
+| 7 to 8 | 19/35 | 3/35 | 11/35 | 12/35 |
+| 8 to 9 | 21/25 | 6/25 | 15/25 | 17/25 |
+| 9 to 10 | 26/30 | 9/30 | 21/30 | 25/30 |
+| 10 to 12 | 21/22 | 11/22 | 18/22 | 20/22 |
+| all | 107/200 | 31/200 | 72/200 | 83/200 |
+
+- **One detector alone finds a signal from an SNR of about 6 to 7 in that detector**: more than half at 6
+  to 7 (32 of 48), 47 of 54 above 7. Its loudest off-source trial is 6.1 (H1) and 6.3 (L1) at the median of the
+  sites (5.8 to 6.8), no louder than that of the three detectors together (6.6): in a window of 6 s
+  the background of one detector is that of Gaussian noise.
+- With the signal shared between three detectors, one alone finds fewer: L1, the most sensitive, 72 of
+  200 for 107 with the three; H1 31. That is the loss of SNR, not of method.
+- **19 injections are found by one detector alone and not by the three together** (all by L1, with H1 at
+  2.3 to 5.3): the two-detector requirement of the network search, the 9 loud misses of block A among
+  them. Found by the network or by one detector alone: 126 of 200 for 107 (132 for 114 counting every
+  prior configuration of the network). Each search has its own p-value (at most 1/101): three searches
+  are three tries, not corrected here.
+- **The distance prior brings nothing with one detector either**: 30 and 73 for 31 and 72. It lowers the
+  background (5.3 and 5.7 for 6.1 and 6.3) and the candidates with it, as in the network search. In
+  synthetic noise it had separated a near source from noise (11.4 against 1.2 at 120 Mpc); for these
+  injections, weak by construction, the prior allows the SNR that noise gives.
+- Controls outside the inclination prior: H1 18 of 40, L1 32 of 40.
+- Not tested: a loud glitch in the window (none here), a longer window, Virgo alone.
 
 ## Block A bis: parameter estimation with and without the EM priors
 
@@ -137,8 +196,121 @@ around the true viewing angle, each moved by one draw of its error, cut to the i
   block are to be made again with it, the two EM columns included; if s06_i01 still ends on the bound of the
   distance, the column without EM prior is dropped. To read them:
   `ssh cit 'cd ~/raven_kn_paper && python3 runs_abis_exact/look.py'`.
+- **The 4 runs without EM prior are right with the multibanded likelihood**: none ends on a bound of the
+  distance, and each log Bayes factor is below the maximum of the exact likelihood.
+
+  | Injection | SNR | True distance (Mpc) | Multibanded | Relative binning, +/- 0.3 % | Sampling time |
+  |---|---|---|---|---|---|
+  | s06_i01 | 10.0 | 163 | 186 (106 to 268) | 42 (41 to 45) | 1.8 h |
+  | s14_i00 | 10.3 | 142 | 145 (87 to 193) | 145 (88 to 191) | 1.2 h |
+  | s02_i07 | 5.8 | 206 | 241 (125 to 969) | 59 (57 to 69) | 3.0 h |
+  | s15_i09 | 5.6 | 347 | 212 (128 to 301) | 102 (100 to 108) | 1.6 h |
+
+  The chirp mass is right in the four (1.22358 (1.22310 to 1.22402) for a true 1.22361 in s06_i01). The
+  truth is inside the 90 % interval of the distance in 3 of 4; in s15_i09, the weakest, it is above it.
+  1.8e6 to 5.8e6 likelihood calls a run, about a tenth of those of the relative-binning runs. The run of
+  s06_i01 with the EM intervals subsequently finished: distance 159 (148–164) Mpc, no distance-bound
+  flag, log Bayes factor 13.8 below the exact maximum 32.5; chirp mass 1.22355 (1.22315–1.22407),
+  2208 samples, 4.0e6 likelihood calls and 4:29:15 sampling time. Its viewing angle is 26 (14–30) degrees,
+  which does not include the true 10 degrees; the prior/coverage interpretation remains to be checked.
 
 ## Block B: long windows
+
+### Significance audit, 2026-12-04
+
+The statements below that the window p-value is "calibrated" should be read as consistency checks,
+not validation of the 1 % tail. The audit is reproducible with `paper/b_significance.py` on CIT;
+its reports are [the original search](results/b_significance_original.md) and
+[the search without the coincidence requirement](results/b_significance_c0.md).
+
+- The initial audit found no hierarchically removed candidate in the 4892 eligible sub-segments of
+  the 28 original noise windows, or the seven completed windows without the coincidence requirement.
+  Consequently, excluding versus including these candidates did not change those noise results.
+  However, all four recovered G pilot injections had their candidates removed from their slides.
+  Older results do not save the pre-removal background, so they cannot settle this comparison.
+- The existing leave-one-out normalization excludes zero lag from every slide's denominator.
+  At equal precision this makes its p-value conservative relative to a fully symmetric statistic.
+  `window_significance.py` includes all 201 realizations and treats each identically; zero lag is
+  rounded to three decimals, like the stored slides, to avoid asymmetric handling of ties.
+  This repairs the algebra; exchangeability of actual time slides remains to be demonstrated.
+- On 10000 independent synthetic windows (seed 20261204), the symmetric statistic gave 89 with
+  p <= 0.01 (95 % interval 0.0072–0.0109) and 500 with p <= 0.05. The legacy statistic gave a larger
+  p-value in 1150 cases and a smaller one in none. This is a calculation check, not additional
+  independent detector data.
+- On the 28 original noise windows, both statistics give one window at p <= 0.01. The exact
+  binomial 95 % interval on that fraction is 0.0009–0.1835, assuming independent windows: far too
+  wide to validate a 1 % false-positive rate. Shared pools make the pooled/combined window counts
+  dependent, so the audit does not give binomial intervals for those methods.
+- `g_reach.py collect` now waits for all planned B result files before judging an injection in that
+  window. The existing coverage rule is retained: only sub-segments with 200 slides enter the window
+  statistic. Explicit missing-detector intervals and short segments are coverage exclusions; missing
+  job outputs are not. Legacy reports are marked provisional.
+- Coherent search outputs now retain `background_unremoved` when hierarchical removal occurs,
+  without changing candidate selection or the existing masked background. Deployed on CIT after
+  nine targeted checks passed there. Jobs already running have their older transferred copy.
+  Four pilot reruns, cluster **79863443**, use an isolated copy and write to
+  `runs_significance_20261204/g/`; the ongoing B/G campaigns continue. No campaign is cancelled.
+- **Result of the four reruns** (collector 79863446, finished 2026-12-04 15:07 UTC,
+  [report](results/b_significance_after_pilot.md), `runs_significance_20261204/audit_after_pilot/`).
+  All four reproduce the candidate time, the statistic and the masked slides of the pilot. With the
+  slides as they are before the removal, the injection is in its own background: the loudest slide
+  goes from 7.6-8.0 to 18.9-41.8, and the p-value of the window leaves its floor for three of the
+  four.
+
+  | Injection | Detectors (optimal SNR) | Loudest slide, masked / unmodified | p, candidate removed | p, unmodified slides |
+  |---|---|---|---|---|
+  | w22_g016 | H1 32.9, L1 13.1, V1 8.8 | 8.0 / 31.9 | 0.00498 | 0.00498 |
+  | w27_g058 | H1 44.2, L1 21.4 | 7.7 / 41.8 | 0.00498 | 0.00995 |
+  | w19_g031 | H1 20.1, V1 7.8 | 7.6 / 19.1 | 0.00498 | 0.01493 |
+  | w01_g043 | L1 19.3, H1 7.7 | 7.7 / 18.9 | 0.00498 | 0.05473 |
+
+  At p <= 0.01 the pilot counts 4 found with the removal and 2 without it (3 at 0.05). The "found"
+  of block G therefore depends on the removal for a loud signal in two detectors, and the two worst
+  cases are those with the weakest second detector (7.7 and 7.8). The removal is the usual practice
+  for a real signal, but the noise windows cannot test it: none of their 4892 sub-segments had a
+  removed candidate, so the calibration of the p-value says nothing about windows where it acts.
+  The full campaign (79863406) kept the unmodified slides in 1666 of its 1675 outputs (the 8 of
+  the pilot and w00_g000 ran with the older copy): both p-values can be given for it.
+- **The full campaign** (2026-12-04 22:55 UTC: blocks B and G without the requirement are finished,
+  28 windows, 1675 injections; [audit](results/b_significance_final.md),
+  `runs_significance_20261204/audit_final/`; reports of the blocks in
+  [b_report_c0.md](results/b_report_c0.md) and [g_report_c0.md](results/g_report_c0.md)).
+  w00_g000, removed and without its unmodified slides, was run again (79863651) and reproduces its
+  result. 391 of the 1675 had their candidate removed from their slides.
+
+  | | p <= 0.01 | p <= 0.05 |
+  |---|---|---|
+  | Found, candidate removed from its slides | 440 | 464 |
+  | Found, unmodified slides | 407 | 446 |
+  | Lost without the removal | 33 | 18 |
+
+  None is gained. The 33 lost at 0.01 are loud (statistic 14.8 to 42.8): their loudest unmodified
+  slide is 0.94 to 1.00 of the candidate, one detector carrying nearly all the signal; 27 keep the
+  candidate at the merger with a p-value of 0.015 or more, in 6 the window is won elsewhere. Of the
+  391 removed, 358 stay found: where the loudest slide is below 0.94 of the candidate the removal
+  does not matter. 49 are found without any removal. The 28 noise windows: none at p <= 0.01
+  (95 % interval 0 to 0.12), 3 at 0.05, 4 at 0.1, 15 at 0.5, the same with both statistics (no
+  removed candidate in noise).
+- **Reach, with the removal** (`g_report_c0.md`; `g_reach.py collect` does not use the unmodified
+  slides yet): 0.84 (0.78 to 0.89) of that of an all-sky search at SNR 8 for p <= 0.01, 0.94 (0.88 to
+  1.01) of that of a significant alert; 0.86 and 0.98 at 0.05; with the two p-values 0.82 and 0.93.
+  Without EM priors and in windows of days the targeted search does not reach farther than the
+  all-sky convention. By the second detector: 0.79 found at 0.05 where it is at 4 or more (578
+  injections), 0.01 where it is below (1097, of which an all-sky search at SNR 8 counts 0.18). The
+  reach with unmodified slides is not computed; it can only be lower (33 found fewer of 440).
+
+Audit commands on CIT, from `~/raven_kn_paper`:
+
+```sh
+python paper/b_significance.py --b runs_b_c0 --g runs_g_c0 --reruns runs_significance_20261204/g --out runs_significance_20261204/audit_c0
+python paper/b_significance.py --b runs_b --out runs_significance_20261204/audit_original --trials 0
+```
+
+References for the remaining assumptions: [Hemerik & Goeman](https://arxiv.org/abs/1411.7565)
+on exact randomization tests and [Was et al.](https://arxiv.org/abs/0906.2120) on saturation of
+time-slide background accuracy when the same detector data are reused.
+
+### Campaign description and earlier results
 
 30 windows of 35 h, 83 h and 130 h in public O4b data (10 of each, at random times and sky positions, not
 chosen by their coverage), searched as an optical transient without EM priors is: coherent statistic,
@@ -182,6 +354,28 @@ the second run, with those of the first where they differ. `results/b_report.md`
   run).
 - The statistic alone still says little in a long window: the loudest of a window is 11.7 at the median,
   above 10 in 16 of 28 and 26.9 at most (64.7, 27 of 28 and 423 in the first run).
+
+### With and without the two-detector requirement (2026-12-04)
+
+7 windows searched again with `--coinc-threshold 0` (w01, w13, w17, w19, w21, w22, w27: two of 35 h, four
+of 83 h, one of 130 h; `runs_b_c0/`, `python paper/b_long.py compare --out runs_b --other runs_b_c0`):
+982 sub-segments searched in both runs, 791 with two detectors and 191 with three; one chunk of 301 not
+ended when this was written.
+
+| | With the requirement | Without |
+|---|---|---|
+| Loudest candidate of a sub-segment, median (90th percentile, largest) | 7.04 (7.42, 14.68) | 7.18 (7.51, 16.41) |
+| Loudest of its 200 slides | 7.84 (8.16, 16.32) | 7.87 (8.18, 16.60) |
+| Statistic needed for p <= 0.01, median of a window | 8.3 to 8.6 | 8.3 to 8.5 |
+| Sub-segments with a candidate at 8 or more, at 10 or more | 15, 5 | 21, 6 |
+| p-value of a sub-segment at most 0.005, 0.05, 0.5 | 0.0041, 0.055, 0.514 | 0.0020, 0.058, 0.502 |
+| p-value of the 7 windows from their slides | 0.39 to 0.72 | 0.38 to 0.78 |
+
+- **The requirement costs nothing to drop in noise**: the loudest candidates rise by 0.1, the slides by
+  0.03, the statistic a signal needs is the same, the p-value of a sub-segment stays calibrated, no window
+  becomes significant. The loudest candidate of a sub-segment is the same in the two runs in 0.41 of them.
+- Cost: 960 core-hours without for 847 with, over the 7 windows; window by window it goes either way
+  (195 for 283, 167 for 101), the load of the nodes more than the search.
 
 ### The four loud candidates of the first run, and the correction of the search
 
@@ -276,18 +470,61 @@ the transient position; `spatiotemporal_area_coinc_far`). Same pairs for both, n
 
 ## Block D: kilonova test on the Fink ZTF archive
 
-876 objects classified "Kilonova candidate" by Fink, 2020 to 2026; 852 read, 24 not read (cause not
-looked at). The test is replayed at each alert epoch.
+876 objects classified "Kilonova candidate" by Fink, 2020 to 2026; 874 read. The test is replayed at each
+alert epoch. Run twice: 2026-11-30 (`results/d_report_first.md`, 852 read) and 2026-12-04
+(`results/d_report.md`), the second with the light curve judged alone and three control samples.
 
+- The 24 objects not read in the first run: Fink's `/api/v1/objects` answers HTTP 500 for 23 of them, at
+  each try and whatever is asked, and answered 502 once for the last. A failed request is now tried again,
+  then the alerts are read from ALeRCE (the same ZTF alerts) with the scores of the alerts Fink lists under
+  the class: 22 recovered, 2 have no usable detection in ALeRCE. Only the totals change (231 with a
+  distance for 224, 176 within 500 Mpc for 172); the 852 read twice give the same result.
 - 133 pass: 129 by the classifier score, 4 by the light curve.
-- 21 pass and lie within 500 Mpc: 3.0 per year. 17 are not classified in TNS, 4 are supernovae.
+- 21 pass and lie within 500 Mpc: 3.0 per year. 13 are supernovae in TNS today (5 SN II, 3 SN Ia, one each
+  of IIb, Ib-Ca-rich, Ia-91bg-like, Ia-91T-like, "SN, SN II"), 8 are not classified. The first report said
+  17 not classified: the type Fink writes on an alert is the one known when the alert came; the types are
+  now also read from Fink's TNS resolver.
 - Age at the pass: median 0.07 d from the first detection (at the first alert).
-- A host redshift was found for 224 objects only, which limits the "within reach" count.
-- Simulated kilonovae through the same test, light curve only: 64 of 86 pass (ZTF 23/29, mixed 24/30,
-  Rubin 17/27); median age at the pass 1.0, 1.3 and 3.0 d.
+- A host redshift was found for 231 objects only, which limits the "within reach" count.
 
-Since nearly every pass comes from Fink's own score on an object Fink already called a kilonova
-candidate, this measures the rate of the stream more than the selectivity of the light-curve test.
+**The light curve alone** (the test without the classifier score), its conditions one by one, on the
+archive, on three control samples through the same code and on the simulated kilonovae:
+
+| | Fink kilonova candidates | Supernovae classified in TNS | Fink supernova candidates, March 2025 | Alerts without a class, 2.4 h | Simulated kilonovae |
+|---|---|---|---|---|---|
+| Objects | 874 | 945 | 3109 | 687 | 86 |
+| Two epochs | 715 | 930 | 1486 | 156 | 83 |
+| Fast evolution (0.3 mag/d, 3 sigma, first 4 days) | 124 | 2 | 3 | 0 | 68 |
+| Fast, with a distance | 14 | 2 | 0 | 0 | 68 |
+| Pass: light curve | 4 | 1 | 0 | 0 | 64 |
+| Pass: score | 129 | 3 | 4 | 0 | - |
+
+- On the archive the light curve passes 4 objects in 7 years, 0.6 per year, all within reach (10 to 90
+  Mpc), at 1.0 to 4.0 d (median 2.1). Two are supernovae: SN 2022nwx (Ib-Ca-rich, 79 Mpc, M = -15.3, fading
+  0.40 mag/d) and SN 2023zzk (SN II, 90 Mpc, M = -15.6, fading 0.78 mag/d). Two have no TNS entry
+  (ZTF20acowast at 26 Mpc, ZTF21aagnbev at 10 Mpc): not known what they are.
+- The distance does most of the rejection: 124 objects evolve fast, 14 of them have a host redshift, and of
+  these 8 are too bright, 2 too faint, 4 pass. An object without a catalogued host cannot pass.
+- Fink's kilonova candidates are where the fast faders are: 14 % of them, against 0.2 % of the classified
+  supernovae (2 of 945, 13 types, objects first seen in the year of their classification) and 0.1 % of the
+  supernova candidates (3 of 3109, every new object of March 2025). The archive is close to the worst case
+  for the light-curve test, not a random sample.
+- Of 945 classified supernovae one passes, SN 2022nwx again, one of the 3 Ca-rich; a SN IIb fades fast but
+  is too bright (M = -19.1). None of 149 SN Ia or 208 SN II and IIP passes.
+- Of the 3109 supernova candidates none passes by the light curve (fewer than 3 per month at 95 %); 4 pass
+  by the score, 3 of them already in the archive. The 687 new objects without a class (2.4 hours of
+  alerts) have no fast evolution.
+- Simulated kilonovae: 64 of 86 pass (ZTF 23/29, mixed 24/30, Rubin 17/27; median age at the pass 1.0, 1.3
+  and 3.0 d). Of the 22 others, 3 have one epoch, 15 no significant fast evolution, 4 are brighter than
+  -17.5. All have a distance, by construction.
+
+What this does not give: the rate of the light-curve test on the whole stream. One month of supernova
+candidates bounds it below 36 per year; a year of them is about 37000 objects (5 hours of requests), and
+the alerts without a class are about a million new objects a year, out of reach of Fink's API. Nor the
+efficiency on real kilonovae: 64 of 86 times the fraction of them with a catalogued host redshift, not
+measured. Seen in passing: about half of the TNS supernovae in Fink carry an older ZTF name with
+detections years earlier, and the test counts its 4 days from the first detection ever, so for those the
+supernova itself is never tested (the controls leave them out, `--new-only`).
 
 ## Block G: reach beyond the all-sky searches (pilot only)
 
@@ -364,6 +601,27 @@ The same 8 injections with `--coinc-threshold 0` (`runs_g_c0/` on CIT; `condor_s
   detector is then the background to beat. Not built.
 - The 4 found are unchanged; their loudest slide is not louder without the requirement.
 - Search time: 5 to 30 minutes on 4 cores, 16 at the median (12 with the requirement).
+- In their windows searched without the requirement (`runs_g_c0/results.json`): the 4 found keep a
+  p-value of the window of 1/201; the 4 others are not found, the two loud ones included (p of the window
+  0.37 and 0.38, given by another sub-segment).
+- Ranked among the loudest candidates of the other sub-segments of its own window, 48.8 and 31.7 are
+  above all 154 of w13 (loudest 12.5). **That is not a p-value of the window**: it uses the knowledge of
+  where the signal was put. In a search the loudest sub-segment of a window is always the first of its
+  own window; the background has to come from outside it.
+- **The second p-value, as built** (`b_long.window_pool`, in `collect` of `b_long.py` and `g_reach.py`):
+  the loudest candidate of the window against the loudest candidates of the sub-segments of the other
+  windows of the block, searched the same way (for an event: data before its window). With k of the M as
+  loud, a window of N sub-segments has p = 1 - (1 - (k + 1) / (M + 1))^N, at best about N / M: the length
+  searched over the length of the background. Then the smaller of the two p-values, doubled.
+- On the 7 windows (982 sub-segments, so 700 to 900 as background of each): the p-value from the other
+  windows is 0.24 to 0.99 on noise (median 0.53, none below 0.1), its smallest possible value 0.06 to
+  0.34. The two loud signals reach that smallest value, 0.17 for w13, and no more. With the 28 windows
+  (about 4900 sub-segments) it will be about 0.02 at 35 h, 0.04 at 83 h and 0.06 at 130 h, twice that
+  after the doubling: a signal of one detector, however loud, can pass 0.05 in a window of 35 h only, and
+  0.01 in none. All of O4b with two detectors (114 days) would bring 0.02 at 83 h. The limit is the
+  length of the window over the data that exist, not the rule.
+- The doubling costs the signals of two detectors nothing at 0.01 as long as they are above all their
+  slides (2 / 201): the 4 found stay found, at p = 0.010.
 
 ## Block H: GW170817 with pairs of detectors
 
@@ -386,6 +644,29 @@ with Virgo at 3.4, a pair with Virgo is in effect one LIGO detector alone (`h_jo
   where the loud candidates of block B were leftovers of glitches.
 - Not run: the same pairs with the requirement (threshold 4), which would say whether it loses GW170817
   when one LIGO detector is missing.
+
+### One detector alone (2026-12-07)
+
+The same search with a single detector (`--single-detector`, new: a sub-segment with one detector was
+not searched before; `h1_job.sh`, `h1_jobs.sub`, cluster 79878267, `results/runs_h/gw170817_{H1,L1,V1}_*`).
+No slide exists with one detector; the p-value is that of 100 off-source trials of 6 s searched with the
+same detector alone.
+
+| Detector | Statistic | Loudest off-source trial (median) | p-value |
+|---|---|---|---|
+| H1 | 18.4 | 6.1 (5.1) | 1/101 |
+| L1 | 23.0 | 6.1 (5.2) | 1/101 |
+| V1 | 5.0, 1.1 s after the merger | 5.7 (4.9) | 0.43 |
+
+- Either LIGO detector alone finds GW170817 at the same time and chirp mass (1.1977) as the network,
+  three times above its loudest trial. L1 with its glitch gated 1.1 s before the merger: 23.0 for an SNR
+  of 23.9.
+- Virgo alone does not (its SNR is 3.4); its loudest candidate is noise.
+- In a window of 6 s the background of one detector is no louder than that of the network (6.1 for 6.6
+  with the three): 100 trials, 10 minutes of data. Not shown: the same over hours.
+- A glitch gated on the merger itself: the search rejected candidates inside a gate (`gate_veto`); without
+  it (`--no-gate-veto`, new) one detector keeps 0.81 to 0.86 of the statistic in synthetic noise
+  (`TODO.md`, scope of the paper). Not tested on real data.
 
 ## Mergers in the gap: kilonova seen, merger not found by the all-sky searches
 
@@ -454,9 +735,10 @@ On CIT (`ssh cit`, HTCondor, `conda activate igwn`), in `~/raven_kn_paper`:
 | `runs_g/` | `plan.json`, `inj/` (1675 injections), `queue.txt`, `queue_pilot.txt`, `results/` (8 files), `results.json` and `report.md` (written from 2 of the 8 results: `results/g_report.md` here has the 8) |
 | `runs_h/` | `h_job.sh`, `h_jobs.sub`, the 3 results |
 | `runs_coinc/` | `windows.json`, `<scenario>/pairs.jsonl`, `<scenario>/report.md` |
-| `runs_b_c0/`, `runs_g_c0/` | 7 windows of block B (w01, w13, w17, w19, w21, w22, w27; 301 chunks) and the pilot of G, without the two-detector requirement; logs in `logs/b_c0/`, `logs/g_c0/` |
+| `runs_b_c0/`, `runs_g_c0/` | blocks B and G without the two-detector requirement: first 7 windows (w01, w13, w17, w19, w21, w22, w27; 301 chunks) and the pilot, then the rest (`queue_rest.txt` in each); `compare.md` (the 7 windows with and without); logs in `logs/b_c0/`, `logs/g_c0/` |
 | `runs_abis_exact/` | benchmark of the likelihoods, the runs with the multibanded one, `look.py`; a private copy of the package with `--pe-likelihood` |
 | `runs_coinc_v2/` | `<scenario>/pairs.jsonl` (the pairs of `runs_coinc` with the searched fraction and, for a chance pair, the probability over the sky positions of passing each threshold), `<scenario>/report.md`; private copies of the script and the package |
+| `runs_gate_v2/` (18 MB) | `archive/` (`objects.json`, `rows/`, `hosts/`, `tns/`, `objects/`, `sims.json`, `report.md`, `passers.json`, `passers_light_curve.json`) with `control_tns/`, `control_sn_candidate/`, `control_unknown/` under it; `code/` (the script as run, `gate_v2.sub`). The report again without the network: `python paper/d_gate.py run --out runs_gate_v2/archive --offline`, then `report` |
 | `runs_rate/` | `scen/` (`injections.xml`, `psds.xml`, `events.sqlite` of the two scenarios), `kn_eff.json`, `<scenario>/bns.npz`, `report.md`, `report_duty06.md` |
 | `runs_gate/` | `objects/` (876 files), `objects.json`, `passers.json`, `sims.json`, `report.md` |
 | `observing_scenarios/runs.zip` | the whole Zenodo archive, 25 GB |
@@ -471,24 +753,28 @@ Service on olserver134: listener, Fink ZTF, serve and launcher run the code of `
 
 ## Next
 
-1. The two-detector requirement (verified as the cause of the loud misses of blocks A and G): collect the
-   7 windows of block B searched without it (`python paper/b_long.py compare --out runs_b --other
-   runs_b_c0`) for what it costs in loud candidates and in the statistic needed for p <= 0.01, and the
-   pilot of G in those windows (`python paper/g_reach.py collect --b runs_b_c0 --out runs_g_c0`). Then
-   decide between three searches: with the requirement (signals of one detector lost), without it (found
-   but never significant with slides), or without it and with a background from other times for the
-   candidates of one detector (to build).
-2. Block G: the full run (1675 injections, about 1800 core-hours), once that is decided. An injection
-   takes the rest of its window from block B: if the search changes, the other 21 windows of block B have
-   to be run again first (4509 core-hours for the 28 with the requirement).
+1. The search of blocks B and G, decided on 2026-12-04: without the two-detector requirement, with the
+   two p-values (slides; other windows). Both finished on 2026-12-04 and are collected (significance
+   audit above). To decide: whether "found" is defined with the candidate removed from its slides or
+   with unmodified slides (440 or 407 of 1675 at 0.01), and `g_reach.py collect` to give the reach
+   both ways.
+2. What the second p-value can reach is set by the length of the background (above): to say in the
+   paper that a signal of one detector is found as a candidate and cannot be made significant in a window
+   of days, or to look for a model of the loud tail of one detector (an extrapolation: the first run of
+   block B showed it cannot be trusted as it is).
 3. The gap (computed 2026-12-04, below one merger a year): the fraction of the sky and of the year a
    survey covers at the cadence of the study and the fraction of kilonovae with a host redshift, both
    set to 1; the kilonova set as a population; what the paper claims with a gap of that size.
 4. Block C: a calibrated distance term (the present one gains no true pair); which joint FAR the journal
    and the web service show, RAVEN's bound or the calibrated one.
-5. Block A bis: read the 5 runs with the multibanded likelihood (cluster 79863264); if they are right, the
-   60 runs of the block again with it; if not, no column without EM prior.
-6. Block D: a version of the test without Fink's score; the 24 objects not read.
+5. Block A bis: all five multibanded validation runs have finished; the last EM run has no distance-bound
+   pathology and a plausible Bayes factor, but its viewing-angle interval misses the truth (above).
+   Check its EM prior/coverage, then the 60 runs of the block again with `--pe-likelihood multiband`
+   (roughly 1 to 4.5 hours each on 8 cores; the package on CIT is to update first).
+6. Block D: the rate of the light-curve test on the whole stream (a year of supernova candidates, 5 hours
+   of requests; the alerts without a class need Fink's data transfer or a count in the listener); the
+   fraction of kilonovae with a catalogued host redshift, without which none passes; what the two
+   unclassified passers are (ZTF20acowast, ZTF21aagnbev).
 7. Block A: a test in which the distance prior could matter (a wide inclination prior, or a comparison
    across sites or templates of different sensitivity). Block F (redshift prior): not started.
 8. Block B: what is left of a giant glitch after the gating (2024-07-07, L1).

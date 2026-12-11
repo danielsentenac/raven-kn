@@ -1,0 +1,12 @@
+# From ~/raven_kn_paper on CIT:
+# condor_submit PILOT_CLUSTER=79863443 paper/b_significance_collect.sub
+universe   = local
+accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
+accounting_group_user = daniel.sentenac
+executable = /bin/bash
+arguments  = paper/b_significance_collect.sh . $(PILOT_CLUSTER)
+getenv     = PATH
+output     = logs/significance_collect.out
+error      = logs/significance_collect.err
+log        = logs/significance_collect_jobs.log
+queue 1

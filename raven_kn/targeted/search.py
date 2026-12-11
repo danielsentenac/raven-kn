@@ -119,6 +119,12 @@ class TargetedSearchConfig:
                                              # chi-square of the nearest computed sample within this time
     hierarchical_removal: bool = True        # mask the loudest on-source candidate in the slides
     coinc_threshold: float = 4.0             # a candidate needs >= 2 detectors above this (0: off)
+    single_detector: bool = False            # search a sub-segment where one detector alone has
+                                             # data. No time slide exists for it and nothing asks a
+                                             # second detector to agree: the statistic is that
+                                             # detector's SNR reweighted by the chi-square, and its
+                                             # only background is the same detector at other times
+                                             # (off-source trials here, other windows in a campaign)
     removal_window_s: float = 1.0
     removal_min_second_snr: float = 6.0      # remove only if the 2nd-loudest detector is this loud
     max_templates: int = 20000
@@ -504,6 +510,11 @@ class SubsegmentResult:
     loudest_distance_circular_mpc: Optional[float] = None   # coherent: distance of the loudest candidate
                                                             # if seen face-on or face-away (upper bound
                                                             # on the distance for other inclinations)
+    background_unremoved: list[float] = field(default_factory=list)
+    # Coherent searches: retain the slide maxima before hierarchical removal.
+    # Empty when no removal occurred (background is already unmodified), or in
+    # older/network results. A removed result without these needs a rerun for
+    # a window-level calibration that treats zero lag and slides symmetrically.
 
 
 @dataclass
@@ -519,6 +530,7 @@ class TargetedSearchResult:
         d = asdict(self)
         for s in d["subsegments"]:
             s["background"] = [round(x, 3) for x in s["background"]]
+            s["background_unremoved"] = [round(x, 3) for x in s["background_unremoved"]]
         Path(path).write_text(json.dumps(d, indent=2))
 
 
@@ -844,9 +856,10 @@ def search_subsegment(cfg: TargetedSearchConfig, bank: Sequence[float], fetch: S
                            cfg.gate_passes)
         data[ifo], gates[ifo] = _taper_ends(ts, cfg.pad_s), g
         ifos.append(ifo)
-    if len(ifos) < 2:
+    if len(ifos) < (1 if cfg.single_detector else 2):
         return SubsegmentResult(start, end, ifos, 0.0, start, 0.0, {}, [], 1.0, gates,
-                                "fewer than two detectors with data")
+                                "no detector with data" if cfg.single_detector
+                                else "fewer than two detectors with data")
 
     fs = cfg.sample_rate
     n_pool = max(int(round(cfg.pool_s * fs)), 1)
@@ -917,7 +930,7 @@ def search_subsegment(cfg: TargetedSearchConfig, bank: Sequence[float], fetch: S
         for k, ifo in enumerate(ifos):
             a = P[ifo] if shifts[k] == 0 else np.roll(P[ifo], shifts[k], axis=1)
             tot = a.astype(np.float64) ** 2 if tot is None else tot + a ** 2
-            if cfg.coinc_threshold > 0:
+            if cfg.coinc_threshold > 0 and len(ifos) > 1:
                 above = (a >= cfg.coinc_threshold).astype(np.int8)
                 n_above = above if n_above is None else n_above + above
         net = np.sqrt(tot)
@@ -954,6 +967,8 @@ def search_subsegment(cfg: TargetedSearchConfig, bank: Sequence[float], fetch: S
                                f"newSNR ({cfg.chisq_bins}-bin chi-square at "
                                + ", ".join(f"{i}:{n_chisq[i]}" for i in ifos) + " points)")
                             + ", delays " + ", ".join(f"{i}:{delays[i] * 1e3:+.1f} ms" for i in ifos)
+                            + (", one detector: no slides, no significance without off-source trials"
+                               if len(ifos) == 1 else "")
                             + (", loudest removed from background" if removed else ""))
     res.p_value_extrapolated = p_ext
     res.extrapolation_reach = reach
@@ -1197,8 +1212,9 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
     n_blk = -(-L // blk)
     blockmax = np.zeros((len(shifts), n_blk))
     best = {"stat": 0.0}
-    min_coinc = 2 if cfg.coinc_threshold > 0 else 1
-    thr = cfg.coinc_threshold if cfg.coinc_threshold > 0 else cfg.chisq_threshold
+    single = len(ifos) == 1                          # cfg.single_detector: nothing to coincide with
+    min_coinc = 2 if cfg.coinc_threshold > 0 and not single else 1
+    thr = cfg.coinc_threshold if cfg.coinc_threshold > 0 and not single else cfg.chisq_threshold
     n_chisq = {i: 0 for i in ifos}
     n_null_cut = 0
     t0 = None
@@ -1345,6 +1361,7 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
         ib, rho_ifo, loud_gps, loud_mc = 0, {}, start, 0.0
     second = sorted(rho_ifo.values())[-2] if len(rho_ifo) > 1 else 0.0
     removed = loud > 0 and cfg.hierarchical_removal and second >= cfg.removal_min_second_snr
+    unremoved = [float(b.max()) for b in blockmax[1:]] if removed else []
     bkg = []
     for k in range(1, len(shifts)):
         b = blockmax[k].copy()
@@ -1372,10 +1389,13 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
                                + f", candidates above {cfg.distance_prior_floor:g})")
                               if cfg.distance_prior else "")
                            + (f", {n_null_cut} zero-lag samples failed the null cut"
-                              if has_null else ", 2 detectors: no null stream")
+                              if has_null else
+                              ", one detector: no null stream, no slides, no significance without "
+                              "off-source trials" if single else ", 2 detectors: no null stream")
                            + ", delays " + ", ".join(f"{i}:{delays[i] * 1e3:+.1f} ms" for i in ifos)
                            + (", loudest removed from background" if removed else ""),
                            statistic="coherent")
+    res.background_unremoved = unremoved
     if loud > 0:
         res.loudest_rho_coh, res.loudest_rho_null = best["coh"], best["null"]
         res.loudest_rho_network = best["net"]
@@ -1408,17 +1428,19 @@ def offsource_windows(cfg: TargetedSearchConfig, length: float, n: int) -> list[
 
 
 def offsource_background(cfg: TargetedSearchConfig, bank: Sequence[float], fetch: StrainFetcher,
-                         length: float, n: int) -> list[float]:
+                         length: float, n: int, ifos: Optional[Sequence[str]] = None) -> list[float]:
     """Loudest zero-lag network statistic in each off-source trial of the
     same length and sky position as an on-source sub-segment. Unlike time
     slides, this samples the real non-stationarity of the data around the
     window (at the cost of a full matched filter per trial). Trials with
-    fewer than two detectors are skipped."""
-    c = replace(cfg, n_slides=0)
+    fewer than two detectors are skipped. ``ifos``: the single detector of the
+    on-source sub-segment; the trials are then searched with that detector
+    alone, also where others have data, so that they measure the same thing."""
+    c = replace(cfg, n_slides=0) if ifos is None else replace(cfg, n_slides=0, ifos=tuple(ifos))
     out = []
     for a, b in offsource_windows(cfg, length, n):
         r = search_subsegment(c, bank, fetch, a, b)
-        if len(r.ifos) >= 2:
+        if len(r.ifos) >= (2 if ifos is None else 1):
             out.append(r.loudest_rho_net)
     return out
 
@@ -1450,8 +1472,9 @@ def run(cfg: TargetedSearchConfig, fetch: StrainFetcher, out_dir: Optional[str |
         if b - a < 16 and not short:               # leftover piece of a long window
             continue
         r = search_subsegment(cfg, bank, fetch, a, b)
-        if cfg.n_offsource > 0 and len(r.ifos) >= 2:
-            r.offsource = offsource_background(cfg, bank, fetch, b - a, cfg.n_offsource)
+        if cfg.n_offsource > 0 and (len(r.ifos) >= 2 or (cfg.single_detector and len(r.ifos) == 1)):
+            r.offsource = offsource_background(cfg, bank, fetch, b - a, cfg.n_offsource,
+                                               ifos=r.ifos if len(r.ifos) == 1 else None)
             if r.offsource:
                 r.p_value_offsource = targeted_pvalue(r.loudest_rho_net, r.offsource)
                 r.notes += f"; {len(r.offsource)} off-source trials"
