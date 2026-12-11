@@ -1,8 +1,10 @@
 # Limit of detectability in a window of seconds: one job per line of runs_limit/queue.txt (s_limit.py plan).
 # Submit from ~/raven_kn_paper; one site alone: condor_submit QUEUE=runs_limit/queue_s00.txt paper/s_jobs.sub
+# With the inclination prior of a GRB (s_limit.py grb): condor_submit POL=circular OUT=runs_limit_grb
+#   LOGS=limit_grb QUEUE=runs_limit_grb/queue.txt paper/s_jobs.sub
 universe              = vanilla
 executable            = $(CODE:runs_single_20261207)/s_job.sh
-arguments             = $(kind) $(dets) $(inj) $(label) $(ra) $(dec) $(a) $(b) $(H) $(L) $(V)
+arguments             = $(kind) $(dets) $(inj) $(label) $(ra) $(dec) $(a) $(b) $(H) $(L) $(V) $(POL:free)
 accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
 accounting_group_user = daniel.sentenac
 request_cpus          = 4
@@ -15,8 +17,8 @@ should_transfer_files = YES
 when_to_transfer_output = ON_EXIT
 transfer_input_files  = $(CODE:runs_single_20261207)/code/raven_kn, $(injfile), runs_b/frames/$(H), runs_b/frames/$(L), runs_b/frames/$(V)
 transfer_output_files = $(label)_targeted_result.json
-transfer_output_remaps = "$(label)_targeted_result.json = runs_limit/$(site)/$(label)_targeted_result.json"
-output                = logs/limit/$(site)_$(label).out
-error                 = logs/limit/$(site)_$(label).err
-log                   = logs/limit_jobs.log
+transfer_output_remaps = "$(label)_targeted_result.json = $(OUT:runs_limit)/$(site)/$(label)_targeted_result.json"
+output                = logs/$(LOGS:limit)/$(site)_$(label).out
+error                 = logs/$(LOGS:limit)/$(site)_$(label).err
+log                   = logs/$(LOGS:limit)_jobs.log
 queue site, kind, dets, inj, label, injfile, ra, dec, a, b, H, L, V from $(QUEUE:runs_limit/queue.txt)

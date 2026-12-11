@@ -20,6 +20,14 @@ optimal SNR *in that configuration* is uniform between 4 and 10, the distance fo
     condor_submit paper/s_jobs.sub                       (from ~/raven_kn_paper)
     python s_limit.py collect --out runs_limit
 
+The same with the inclination prior of a GRB (the binary is seen near its axis: circular polarisation).
+Same sites and injections, the configurations of two detectors or more (with one detector the
+polarisation changes nothing), their own off-source trials:
+
+    python s_limit.py grb     --ref runs_limit --out runs_limit_grb
+    condor_submit POL=circular OUT=runs_limit_grb LOGS=limit_grb QUEUE=runs_limit_grb/queue.txt paper/s_jobs.sub
+    python s_limit.py collect --out runs_limit_grb --ref runs_limit
+
 Found: the loudest candidate within 0.1 s of the merger and above every off-source trial of its site
 and configuration (false-alarm probability below 1/101).
 """
@@ -164,6 +172,20 @@ def cmd_plan(b: Path, out: Path, seed: int, workers: int):
     print(len(plan), "injections,", len(rows), "jobs,", len(sites) * len(CONFIGS), "of them backgrounds")
 
 
+def cmd_grb(ref: Path, out: Path):
+    """Plan and queue of the run with circular polarisation, from those of the run without prior."""
+    out.mkdir(parents=True, exist_ok=True)
+    multi = [c for c in CONFIGS if len(_ifos(c)) > 1]
+    plan = [p for p in json.loads((ref / "plan.json").read_text()) if p["config"] in multi]
+    (out / "plan.json").write_text(json.dumps(plan, indent=1))
+    for f in ("site_ref.json", "sites.json"):
+        (out / f).write_text((ref / f).read_text())
+    dets = {"+".join(_ifos(c)) for c in multi}
+    rows = [ln for ln in (ref / "queue.txt").read_text().splitlines() if ln.split(", ")[2] in dets]
+    (out / "queue.txt").write_text("\n".join(rows) + "\n")            # the injection files stay in ref
+    print(len(plan), "injections,", len(rows), "jobs,", sum(", bg, " in r for r in rows), "of them backgrounds")
+
+
 def _load(p: Path):
     try:
         return json.loads(p.read_text())
@@ -193,7 +215,7 @@ def _half(x, y):
     return float(a) if SNR_RANGE[0] - 1 < a < SNR_RANGE[1] + 2 else None
 
 
-def cmd_collect(out: Path, seed: int):
+def cmd_collect(out: Path, seed: int, ref: Path | None = None):
     plan = json.loads((out / "plan.json").read_text())
     refs = json.loads((out / "site_ref.json").read_text())
     rows, missing = [], 0
@@ -211,6 +233,8 @@ def cmd_collect(out: Path, seed: int):
                      "snr": p["optimal_snr"]["config"], "snr_ifo": {i: p["optimal_snr"][i] for i in IFOS},
                      "statistic": s["loudest_rho_net"], "at_time": at_time, "n_offsource": len(off),
                      "loudest_offsource": max(off) if off else None,
+                     "second_offsource": sorted(off)[-2] if len(off) > 1 else None,
+                     "found_2": bool(at_time and len(off) > 1 and s["loudest_rho_net"] > sorted(off)[-2]),
                      "gates": sum(len(v) for v in s.get("gates", {}).values() if v and not isinstance(v[0], str)),
                      "found": bool(at_time and off and s["loudest_rho_net"] > max(off))})
     (out / "results.json").write_text(json.dumps(rows, indent=1))
@@ -239,6 +263,26 @@ def cmd_collect(out: Path, seed: int):
                  + (f"{h:.1f}" if h else "-")
                  + (f" ({np.percentile(boot, 5):.1f} to {np.percentile(boot, 95):.1f})" if len(boot) > 20 else "")
                  + " | " + (f"{off[len(off) // 2]:.2f} ({off[0]:.2f} to {off[-1]:.2f})" if off else "-") + " |")
+    t += ["", "## With one louder off-source trial allowed", "",
+          "Found: at most one of the 100 off-source trials is louder (false-alarm probability at most 2/101). "
+          "A single glitch among the trials of a site then no longer hides every signal of that site.", "",
+          "| Detectors | found, none louder | found, at most one louder | same, SNR of 8 and above | SNR at which "
+          "half are found | distance found by half (Mpc) | second loudest off-source trial, median (range) | "
+          "sites with a trial above 8.5 |", "|---|---|---|---|---|---|---|---|"]
+    for c in CONFIGS:
+        rs = [r for r in rows if r["config"] == c]
+        if not rs:
+            continue
+        h = _half([r["snr"] for r in rs], [r["found_2"] for r in rs])
+        sec = sorted({r["site"]: r["second_offsource"] for r in rs if r["second_offsource"]}.values())
+        loud = sorted({r["site"] for r in rs if (r["loudest_offsource"] or 0) > 8.5})
+        hi = [r for r in rs if r["snr"] >= 8]
+        d = sorted(100.0 * refs[s][c] / h for s in refs) if h else []
+        t.append(f"| {c} | {sum(r['found'] for r in rs)}/{len(rs)} | {sum(r['found_2'] for r in rs)}/{len(rs)} | "
+                 f"{sum(r['found_2'] for r in hi)}/{len(hi)} | " + (f"{h:.1f}" if h else "-") + " | "
+                 + (f"{d[len(d) // 2]:.0f} ({d[0]:.0f} to {d[-1]:.0f})" if d else "-") + " | "
+                 + (f"{sec[len(sec) // 2]:.2f} ({sec[0]:.2f} to {sec[-1]:.2f})" if sec else "-") + " | "
+                 + (", ".join(loud) or "none") + " |")
     t += ["", "## As a distance", "",
           "Distance at which half are found for two stars of 1.4 solar masses seen face-on, at the position "
           "and time of each site (median over the sites, smallest and largest), and the distance at which the "
@@ -264,15 +308,52 @@ def cmd_collect(out: Path, seed: int):
                      f"{fr([r for r in rs if r['mass1'] / r['mass2'] < 1.3])} | "
                      f"{fr([r for r in rs if r['mass1'] / r['mass2'] >= 1.3])} | "
                      + (f"{np.median(q):.2f}" if q else "-") + " |")
+    if ref is not None:
+        t += _compare(rows, json.loads((ref / "results.json").read_text()))
     (out / "report.md").write_text("\n".join(t) + "\n")
     print("\n".join(t))
 
 
+def _compare(rows: list, ref_rows: list) -> list:
+    """This run against the run without prior, injection by injection."""
+    old = {(r["site"], r["injection"]): r for r in ref_rows}
+    pairs = [(old[(r["site"], r["injection"])], r) for r in rows if (r["site"], r["injection"]) in old]
+    t = ["", "## Against the search without prior, injection by injection", "",
+         "The same injections and sites, free polarisation (without prior) and circular polarisation (this "
+         "run), each with its own off-source trials. Gained: found here and not without prior; lost: the "
+         "reverse. p: two-sided sign test on gained and lost.", ""]
+    for title, key in (("no off-source trial louder", "found"), ("at most one off-source trial louder", "found_2")):
+        t += [f"### Found: {title}", "",
+              "| Detectors | Injections | n | free | circular | gained | lost | p | loudest trial, free (median) | "
+              "circular |", "|---|---|---|---|---|---|---|---|---|---|"]
+        for c in [c for c in CONFIGS if any(n["config"] == c for _, n in pairs)] + ["all"]:
+            for lab, sel in (("within 30 degrees of the axis", True), ("others", False)):
+                ps = [(o, n) for o, n in pairs if (c == "all" or n["config"] == c) and n["on_axis"] == sel]
+                if not ps:
+                    continue
+                g = sum(n[key] and not o[key] for o, n in ps)
+                lo = sum(o[key] and not n[key] for o, n in ps)
+                pv = min(1.0, 2 * sum(math.comb(g + lo, k) for k in range(min(g, lo) + 1)) / 2 ** (g + lo))
+                med = [float(np.median(sorted({x["site"] + x["config"]: x["loudest_offsource"]
+                                               for x in (o if i == 0 else n for o, n in ps)}.values())))
+                       for i in (0, 1)]
+                t.append(f"| {c} | {lab} | {len(ps)} | {sum(o[key] for o, _ in ps)} | {sum(n[key] for _, n in ps)} | "
+                         f"{g} | {lo} | {pv:.2g} | {med[0]:.2f} | {med[1]:.2f} |")
+        t.append("")
+    ins = [(o, n) for o, n in pairs if n["on_axis"] and o["at_time"] and n["at_time"]]
+    if ins:
+        t += ["Statistic of the injections within 30 degrees of the axis whose candidate is at the merger time in "
+              f"both runs ({len(ins)}): circular over free, median "
+              f"{np.median([n['statistic'] / o['statistic'] for o, n in ins]):.3f}.", ""]
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["sites", "plan", "collect"])
+    ap.add_argument("cmd", choices=["sites", "plan", "collect", "grb"])
     ap.add_argument("--b", type=Path, default=Path("runs_b"), help="the directory of block B (frames, manifests)")
     ap.add_argument("--out", type=Path, default=Path("runs_limit"))
+    ap.add_argument("--ref", type=Path, default=None, help="grb, collect: the run without prior")
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=1)
@@ -281,8 +362,10 @@ def main():
         cmd_sites(args.b, args.out, args.n, args.seed)
     elif args.cmd == "plan":
         cmd_plan(args.b, args.out, args.seed, args.workers)
+    elif args.cmd == "grb":
+        cmd_grb(args.ref, args.out)
     else:
-        cmd_collect(args.out, args.seed)
+        cmd_collect(args.out, args.seed, args.ref)
 
 
 if __name__ == "__main__":

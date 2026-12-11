@@ -100,6 +100,15 @@ three detectors, 7 configurations (each detector alone, each pair, the three), 1
 and configuration with an optimal SNR of 4 to 10 in that configuration, masses 1.1 to 2.3, no EM prior,
 chirp mass 0.95 to 2.05 (3440 templates). Then the same with the EM priors.
 
+Done (run on 2026-12-07, written up on 2026-12-11, `examples/paper/REPORT.md`,
+`results/s_limit_report.md`): half are found at an optimal SNR of 7.1 to 7.6 with one detector, 7.6 to
+8.1 with two, 7.8 with three; as a distance, that of an optimal SNR of 8 within 12 % (H1L1V1 293 Mpc,
+H1 224, L1 204, V1 85, medians over the sites). 5 of 20 sites have one glitch among their 100
+off-source trials (H1 or L1) and find nothing with "no trial louder": with one louder trial allowed 809
+of 1680 are found for 670. To decide: that criterion, and the widths of the EM priors of the second
+campaign (the background is 0.7 higher than with the narrow bank of block A: what the chirp-mass prior
+could give back).
+
 **Use case, another section of the paper (asked 2026-12-07):** the pipeline applied to the past O4 run
 (O4a to O4c): were there optical candidates worth triggering a GW search? Block D already replayed the
 kilonova test on the Fink ZTF archive of 2020 to 2026 (133 pass, 4 by the light curve alone): to cut to

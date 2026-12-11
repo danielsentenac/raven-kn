@@ -130,6 +130,73 @@ a gate is not tested here.
 - Controls outside the inclination prior: H1 18 of 40, L1 32 of 40.
 - Not tested: a loud glitch in the window (none here), a longer window, Virgo alone.
 
+## Limit of detectability in a window of seconds (2026-12-07)
+
+The case of a GRB or a neutrino: the merger time is known to seconds. Where does each detector alone,
+each pair and the three together stop finding a binary neutron star? (`s_limit.py`, `s_job.sh`,
+`s_jobs.sub`; cluster 79878367, 1820 jobs, about 1500 core-hours, a background job 2 h at the median on
+4 cores; `results/s_limit_report.md`, `runs_limit/` on CIT.)
+
+- Data: public O4b, 20 sites (a time with H1, L1 and V1 analysable, a random sky position), window of
+  [-5, +1] s.
+- 7 configurations: H1, L1, V1, H1L1, H1V1, L1V1, H1L1V1. 12 injections per site and configuration, 1680
+  in all, each with an optimal SNR *in the detectors searched* uniform in 4 to 10; component masses 1.1
+  to 2.3, half within 30° of the axis, half isotropic.
+- Search: no EM prior, chirp mass 0.95 to 2.05 (3440 templates), coherent, free polarisation, no
+  two-detector requirement, candidates inside a gate kept; 100 off-source trials per site and
+  configuration, searched the same way.
+- Found: the loudest candidate within 0.1 s of the merger and above every off-source trial (false-alarm
+  probability below 1/101), or with one louder trial allowed (at most 2/101).
+
+| Detectors | found, none louder | found, at most one louder | SNR at which half are found: none louder (90 % interval) | at most one louder | distance found by half, 1.4 + 1.4 face-on: none louder (Mpc) | at most one louder (Mpc) | distance of an optimal SNR of 8 (Mpc) |
+|---|---|---|---|---|---|---|---|
+| H1 | 95/240 | 126/240 | 7.6 (7.3 to 7.9) | 6.8 | 224 | 249 | 213 |
+| L1 | 105/240 | 119/240 | 7.2 (6.9 to 7.4) | 6.8 | 204 | 216 | 183 |
+| V1 | 114/240 | 128/240 | 7.1 (6.9 to 7.3) | 6.8 | 85 | 89 | 75 |
+| H1L1 | 79/240 | 103/240 | 8.1 (7.8 to 8.3) | 7.3 | 272 | 298 | 274 |
+| H1V1 | 88/240 | 108/240 | 7.8 (7.6 to 8.1) | 7.3 | 229 | 247 | 225 |
+| L1V1 | 103/240 | 112/240 | 7.6 (7.4 to 7.8) | 7.4 | 222 | 228 | 211 |
+| H1L1V1 | 86/240 | 113/240 | 7.8 (7.6 to 8.0) | 7.1 | 293 | 323 | 287 |
+
+The distances are medians over the 20 sites; from one site to another they vary by a factor of 3 to 4
+(H1L1V1: 189 to 491 Mpc).
+
+- **The limit is an optimal SNR of 7 to 8 in the detectors searched, whatever their number**: 7.1 to 7.6
+  with one detector, 7.6 to 8.1 with two, 7.8 with three. As a distance it is that of an optimal SNR of 8,
+  within 12 % (ratio 0.99 to 1.12).
+- **A second or third detector raises the SNR needed and still reaches farther.** The loudest off-source
+  trial is 6.8 to 7.0 with one detector, 7.4 to 7.5 with two, 7.6 with three (medians): the coherent
+  combination has more noise to pick from. The distance grows all the same: 293 Mpc with the three for
+  224 with H1, the best alone; 272 with H1L1.
+- **The background is higher than in block A** (6.1 to 6.3 with one detector there, 6.8 to 7.0 here): the
+  window is the same, the bank is not (chirp mass 1.205 to 1.235 there, 0.95 to 2.05 and 3440 templates
+  here). That difference, about 0.7 in SNR, is what a chirp-mass prior could give back: to measure
+  with the same injections.
+- **One glitch among the 100 trials hides every signal of its site.** 5 of the 20 sites have one trial
+  far above the others in H1 or L1 (H1: 11.1, 17.2 and 26.9; L1: 13.9; H1L1 at another site: 8.6), none
+  in Virgo (largest 7.9); the other 99 trials of these sites are as elsewhere (7.1 at most). That is 4
+  loud trials in 4000 of H1 and L1, one per hundred minutes of data. With the criterion "none louder"
+  such a site finds nothing below the glitch (H1: 95 of 204 at the 17 other sites, and 0 of 36 at
+  these three). With one louder trial allowed, 809 of 1680 are found for 670, and the limit goes down
+  to 6.8 (one detector), 7.3 to 7.4 (two), 7.1 (three), partly because the threshold becomes the second
+  loudest trial at every site. The on-source windows had no such glitch. To decide: the criterion (a
+  false-alarm probability of 2/101, or more trials), or trials with a glitch set aside when the
+  on-source window has none (the candidates inside a gate are kept, so nothing removes them now).
+- Above an optimal SNR of 8: 518 of 557 found with one louder trial allowed. The 39 missed have a
+  statistic of 6.0 to 7.8, that is 1 to 2.7 below their optimal SNR: 28 are at the merger time and
+  below the background, 11 have a louder noise candidate elsewhere in the window. No sign of a fault
+  of the search.
+- Unequal masses are found a little less often (the bank has one mass ratio): above an optimal SNR of 7
+  and outside the sites with a glitch, 370 of 442 (84 %) below a mass ratio of 1.3, 212 of 278 (76 %)
+  above. To confirm.
+- Viewing angle and total mass change nothing at a given optimal SNR (on the axis 328 of 840, others 342
+  of 840), as expected without an inclination prior.
+- Gates: three sites have a gate of Virgo in the data read (144 injections); they are found as often as
+  the others (58 of 72 above an optimal SNR of 7, for 531 of 761 without a gate).
+
+Not done: the same injections with the EM priors (chirp mass, inclination, distance); the comparison
+with the slides analysis in the same windows; BH-NS.
+
 ## Block A bis: parameter estimation with and without the EM priors
 
 20 injections of block A that the circular search found, 4 per distance bin (the two nearest the edges of
