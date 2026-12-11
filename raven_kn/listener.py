@@ -581,6 +581,14 @@ def handle_gw_alert(msg: dict | bytes | str, store: AlertStore, use_combined: bo
     return out
 
 
+# The rule that attaches a GRB or a neutrino to an optical transient: within the
+# scale x the notice radius, first detection less than the lead after it.
+# raven_kn.serve reports these with every link made by the rule.
+GRB_ERR_SCALE = 2.0
+NU_ERR_SCALE = 1.4
+ATTACH_MAX_LEAD_DAYS = 3.0
+
+
 def _grb_match(kn: OpticalTransient, n: dict, max_lead_days: float, min_err_deg: float,
                err_scale: float, key: str = "grb") -> Optional[float]:
     """Separation (deg) if the GRB (``key="grb"``) or neutrino (``"nu"``)
@@ -624,8 +632,8 @@ def _same_grb(a: Optional[GRBAssociation], b: GRBAssociation) -> bool:
 
 
 def handle_grb_notice(msg: dict | bytes | str, store: AlertStore,
-                      max_lead_days: float = 3.0, min_err_deg: float = 0.0,
-                      err_scale: float = 2.0) -> list[str]:
+                      max_lead_days: float = ATTACH_MAX_LEAD_DAYS, min_err_deg: float = 0.0,
+                      err_scale: float = GRB_ERR_SCALE) -> list[str]:
     """Attach a GRB to optical transients within ``err_scale`` x its error radius
     (or ``min_err_deg``) whose first detection follows it by
     < ``max_lead_days``. Notice radii are ~68 % (1-sigma-like) circles;
@@ -697,8 +705,8 @@ def _attach_nu(kn: OpticalTransient, n: dict, sep: float, how: str) -> None:
 
 
 def handle_neutrino_notice(msg: dict | bytes | str, store: AlertStore,
-                           max_lead_days: float = 3.0, min_err_deg: float = 0.0,
-                           err_scale: float = 1.4) -> list[str]:
+                           max_lead_days: float = ATTACH_MAX_LEAD_DAYS, min_err_deg: float = 0.0,
+                           err_scale: float = NU_ERR_SCALE) -> list[str]:
     """Attach a neutrino alert (IceCube track, KM3NeT) to optical transients within ``err_scale`` x its
     90 % radius (x1.4: about 99 % for a 2D Gaussian, as the GRB rule) whose
     first detection follows it by < ``max_lead_days``; their window becomes
@@ -775,9 +783,9 @@ def _log_optical(jr, kn: OpticalTransient, old: Optional[dict]) -> None:
 
 
 def add_optical(kn: OpticalTransient, store: AlertStore, now_gps: Optional[float] = None,
-                  use_combined: bool = False, grb_max_lead_days: float = 3.0,
-                  grb_min_err_deg: float = 0.0, grb_err_scale: float = 2.0,
-                  nu_err_scale: float = 1.4, **coinc_kw) -> list[dict]:
+                  use_combined: bool = False, grb_max_lead_days: float = ATTACH_MAX_LEAD_DAYS,
+                  grb_min_err_deg: float = 0.0, grb_err_scale: float = GRB_ERR_SCALE,
+                  nu_err_scale: float = NU_ERR_SCALE, **coinc_kw) -> list[dict]:
     """Store a new or updated optical transient, attach a stored GRB notice and a
     stored neutrino alert that preceded it (same rules as
     :func:`handle_grb_notice` and :func:`handle_neutrino_notice`; the closest

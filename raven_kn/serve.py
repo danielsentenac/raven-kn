@@ -44,6 +44,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -54,7 +55,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .circulars import summary as circular_summary
 from .journal import _safe, iso, parse_iso, read_events, sky_versions, utcnow
-from .listener import optical_files
+from .listener import ATTACH_MAX_LEAD_DAYS, GRB_ERR_SCALE, NU_ERR_SCALE, optical_files
 
 log = logging.getLogger("raven_kn.serve")
 API_VERSION = 1
@@ -100,6 +101,38 @@ def _gps_iso(gps: Optional[float]) -> Optional[str]:
         return None
     from astropy.time import Time
     return Time(float(gps), format="gps").utc.isot + "Z"
+
+
+def attachment(optical: dict, alert: dict, scale: float) -> Optional[dict]:
+    """How an optical transient of ``/api/sky`` stands against the GRB or the
+    neutrino the listener attached it to (:func:`raven_kn.listener._grb_match`):
+    its separation from the alert, the radius of the alert, the limit of the
+    rule (``scale`` x the radius) and the fraction of the sky inside that
+    limit, which is the chance that an unrelated transient of the same days
+    falls inside. The X-ray position of the burst is used when there is one.
+    None without the positions or the radius."""
+    pos = alert.get("xray") or alert
+    if None in (optical.get("ra"), optical.get("dec"), pos.get("ra"), pos.get("dec")) or not pos.get("err_deg"):
+        return None
+    a1, d1, a2, d2 = (math.radians(float(x)) for x in (optical["ra"], optical["dec"], pos["ra"], pos["dec"]))
+    h = math.sin((d2 - d1) / 2) ** 2 + math.cos(d1) * math.cos(d2) * math.sin((a2 - a1) / 2) ** 2
+    sep = math.degrees(2 * math.asin(min(1.0, math.sqrt(h))))
+    limit = scale * float(pos["err_deg"])
+    return {"separation_deg": sep, "err_deg": float(pos["err_deg"]), "scale": scale, "limit_deg": limit,
+            "sky_fraction": (1 - math.cos(math.radians(min(limit, 180.0)))) / 2,
+            "max_lead_days": ATTACH_MAX_LEAD_DAYS, "position_from": pos.get("instrument")}
+
+
+def _attach_text(what: str, alert: str, optical: str, a: Optional[dict]) -> str:
+    """The link of an optical transient to a GRB or a neutrino, with what it rests on."""
+    if a is None:
+        return f"{what} {alert} attached to the optical transient {optical}"
+    frac = a["sky_fraction"]
+    area = f"{100 * frac:.2g} % of the sky" if frac >= 0.01 else f"{41252.96 * frac:.2g} deg2"
+    return (f"{what} {alert} attached to the optical transient {optical} by position and time only: "
+            f"{a['separation_deg']:.3g} deg away, the rule being within {a['scale']:g} x its "
+            f"{a['err_deg']:.3g} deg radius ({area}) and a first detection less than "
+            f"{a['max_lead_days']:g} days after it")
 
 
 class Store:
@@ -491,7 +524,9 @@ class Store:
             if g and r.get("ra") is not None:
                 grb.append({"id": p.stem, "instrument": g.get("instrument"), "trigger": g.get("graceid"),
                             "time": _gps_iso(g.get("gps")), "ra": r["ra"], "dec": r["dec"],
-                            "err_deg": r.get("err_deg"), "xray": None})
+                            "err_deg": r.get("err_deg"), "xray": None,
+                            # optical transients are attached within this many times the radius
+                            "attach_scale": GRB_ERR_SCALE})
             if x and x.get("ra") is not None:
                 e = {"instrument": x.get("instrument"), "ra": x["ra"], "dec": x["dec"],
                      "err_deg": x.get("err_deg")}
@@ -507,7 +542,8 @@ class Store:
             if v.get("ra") is not None:
                 nu.append({"id": p.stem, "event": v.get("event_name"), "instrument": v.get("instrument"),
                            "time": _gps_iso(v.get("gps")), "ra": v["ra"], "dec": v["dec"],
-                           "err_deg": v.get("err_deg"), "p_astro": v.get("p_astro")})
+                           "err_deg": v.get("err_deg"), "p_astro": v.get("p_astro"),
+                           "attach_scale": NU_ERR_SCALE})
         gw = self.superevents()
         # what the GCN Circulars say about each alert (None: no circular linked to it)
         dig = self.circular_digests()
@@ -526,6 +562,18 @@ class Store:
         Links: a GRB or a neutrino attached to an optical transient; a
         superevent in the merger-time window of an optical transient; the
         GW x GRB coincidence carried by an LVK alert.
+
+        A GRB or a neutrino is attached by position and time only (within a
+        multiple of its radius, less than three days before the first
+        detection). The reason of such a link gives the separation, the
+        radius, the rule and the part of the sky inside the rule; the optical
+        member carries the same figures in ``attached`` (:func:`attachment`).
+        With a radius of tens of degrees the rule holds a fifth of the sky,
+        and the link says little.
+
+        The title is the GW name when there is a live superevent; else the
+        optical transient confirmed as a kilonova; else the GRB or the
+        neutrino the follow-up started from; else the optical transient.
 
         A follow-up is a candidate when any of these holds:
 
@@ -572,12 +620,19 @@ class Store:
         for c in sky["optical"]:
             nodes[f"optical:{c['name']}"] = {"type": "optical", "id": c["name"], "name": c["name"],
                                              "time": c.get("time"), "instrument": c.get("origin")}
+        attached: dict[str, list] = {}          # optical -> its links made by position and time
+        raw = {"grb": {g["id"]: g for g in sky["grb"]}, "nu": {n["id"]: n for n in sky["nu"]}}
         for c in sky["optical"]:
             o = f"optical:{c['name']}"
-            if c.get("grb_id"):
-                link(o, f"grb:{c['grb_id']}", "GRB attached to the optical transient")
-            if c.get("nu_id"):
-                link(o, f"nu:{c['nu_id']}", "neutrino attached to the optical transient")
+            for kind, field, what, scale in (("grb", "grb_id", "GRB", GRB_ERR_SCALE),
+                                             ("nu", "nu_id", "neutrino", NU_ERR_SCALE)):
+                k = f"{kind}:{c.get(field)}"
+                if not c.get(field) or k not in nodes:
+                    continue
+                a = attachment(c, raw[kind][c[field]], scale)
+                if a:
+                    attached.setdefault(o, []).append({"to": k, **a})
+                link(o, k, _attach_text(what, nodes[k]["name"], c["name"], a))
             for sid in c.get("superevents") or []:
                 link(o, f"gw:{sid}", "GW alert in the merger-time window of the optical transient")
         for g in sky["gw"]:
@@ -596,7 +651,8 @@ class Store:
                 comp.add(x)
                 todo.extend(links.get(x, ()))
             seen |= comp
-            members = sorted(({"key": k, **nodes[k], "circulars": circ.get(k)} for k in comp),
+            members = sorted(({"key": k, **nodes[k], "circulars": circ.get(k),
+                               **({"attached": attached[k]} if k in attached else {})} for k in comp),
                              key=lambda m: (m["time"] is None, m["time"] or "", rank[m["type"]]))
             why = sorted({r for pair, r in reasons.items() if pair <= comp})
             optical = next((m["id"] for m in members if m["type"] == "optical"), None)
@@ -624,9 +680,15 @@ class Store:
                 text = f"{m['circulars'].get('name') or 'GRB ' + m['name']}: {gate['text']}"
                 (why if gate["within_reach"] else notes).append(text)
             anchor = min(members, key=lambda m: rank[m["type"]])
-            # title: the GW name when the follow-up has a live superevent, else its optical, GRB or neutrino name
-            lead = next((m for t in ("gw", "optical", "grb", "nu") for m in members
-                         if m["type"] == t and not m.get("retracted")), members[0])
+            # title: the GW name when the follow-up has a live superevent; else its optical transient
+            # confirmed as a kilonova; else the GRB or the neutrino it started from (an optical
+            # transient attached to it by position and time is not known to be its counterpart);
+            # else its optical, GRB or neutrino name
+            lead = next((m for m in members if m["type"] == "gw" and not m.get("retracted")), None) \
+                or next((m for m in members if m["type"] == "optical" and
+                         ((self.decision(m["id"]) or {}).get("kilonova_evidence") or {}).get("confirmed")), None) \
+                or (members[0] if members[0]["type"] in ("grb", "nu") else None) \
+                or next((m for t in ("optical", "grb", "nu") for m in members if m["type"] == t), members[0])
             label = {"gw": "GW", "optical": "Optical", "grb": "GRB", "nu": "Neutrino"}
             types = [t for t in ("gw", "grb", "nu", "optical") if any(m["type"] == t for m in members)]
             out.append({"id": anchor["key"], "name": anchor["name"],

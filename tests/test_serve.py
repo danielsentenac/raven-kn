@@ -186,6 +186,22 @@ def test_followups_name_alerts_by_type_and_label_candidates(tmp_path):
     assert by == {"gw": "H1 L1 V1", "grb": "Fermi-GBM", "optical": "LSST"}
     assert not f["grb:lonely"]["candidate"] and f["grb:lonely"]["reasons"] == []
     assert not f["gw:S999bbh"]["candidate"]                   # a binary black hole alone is not a candidate
+    assert main["title"] == "GW S170817a"
+    # without a GW alert nor a confirmed kilonova, the follow-up is named after the burst it started from;
+    # the link made by position and time says what it rests on
+    store3 = AlertStore(tmp_path / "c", source="t")
+    handle_grb_notice({"trigger_time": Time(T0 + 1.74, format="gps").utc.isot + "Z", "ra": 176.8, "dec": -39.8,
+                       "ra_dec_error": 15.3, "instrument": "Fermi-GBM", "id": "524666471"}, store3)
+    add_optical(make_kn(), store3, now_gps=T0 + 86400)
+    only = Store(tmp_path / "c").followups(True)
+    assert len(only) == 1 and only[0]["title"] == "GRB Fermi-GBM 524666471" and only[0]["optical"] == "test"
+    att = next(m for m in only[0]["members"] if m["type"] == "optical")["attached"][0]
+    assert att["to"] == "grb:524666471" and att["scale"] == 2.0 and att["err_deg"] == 15.3
+    assert 23 < att["separation_deg"] < 25 and att["limit_deg"] == 30.6
+    assert att["sky_fraction"] == pytest.approx(0.0696, abs=1e-3)
+    assert any("by position and time only" in r and "2 x its 15.3 deg radius (7 % of the sky)" in r
+               for r in only[0]["reasons"]), only[0]["reasons"]
+    assert Store(tmp_path / "c").sky()["grb"][0]["attach_scale"] == 2.0
     # a neutron-star alert alone is one; retracted, it is not
     store2 = AlertStore(tmp_path / "b", source="t")
     handle_gw_alert(gw_alert(), store2)
