@@ -314,21 +314,27 @@ def cmd_collect(out: Path, seed: int, ref: Path | None = None):
     print("\n".join(t))
 
 
+def _view(r: dict) -> float:
+    """Viewing angle in degrees, from the nearer pole."""
+    d = math.degrees(r["inclination"])
+    return min(d, 180.0 - d)
+
+
 def _compare(rows: list, ref_rows: list) -> list:
     """This run against the run without prior, injection by injection."""
     old = {(r["site"], r["injection"]): r for r in ref_rows}
     pairs = [(old[(r["site"], r["injection"])], r) for r in rows if (r["site"], r["injection"]) in old]
     t = ["", "## Against the search without prior, injection by injection", "",
          "The same injections and sites, free polarisation (without prior) and circular polarisation (this "
-         "run), each with its own off-source trials. Gained: found here and not without prior; lost: the "
+         "run), each with its own off-source trials, by the viewing angle from the nearer pole. Gained: found here and not without prior; lost: the "
          "reverse. p: two-sided sign test on gained and lost.", ""]
     for title, key in (("no off-source trial louder", "found"), ("at most one off-source trial louder", "found_2")):
         t += [f"### Found: {title}", "",
-              "| Detectors | Injections | n | free | circular | gained | lost | p | loudest trial, free (median) | "
+              "| Detectors | Viewing angle (degrees) | n | free | circular | gained | lost | p | loudest trial, free (median) | "
               "circular |", "|---|---|---|---|---|---|---|---|---|---|"]
         for c in [c for c in CONFIGS if any(n["config"] == c for _, n in pairs)] + ["all"]:
-            for lab, sel in (("within 30 degrees of the axis", True), ("others", False)):
-                ps = [(o, n) for o, n in pairs if (c == "all" or n["config"] == c) and n["on_axis"] == sel]
+            for lab, lo_v, hi_v in (("below 30", 0, 30), ("30 to 60", 30, 60), ("above 60", 60, 91)):
+                ps = [(o, n) for o, n in pairs if (c == "all" or n["config"] == c) and lo_v <= _view(n) < hi_v]
                 if not ps:
                     continue
                 g = sum(n[key] and not o[key] for o, n in ps)
@@ -340,11 +346,12 @@ def _compare(rows: list, ref_rows: list) -> list:
                 t.append(f"| {c} | {lab} | {len(ps)} | {sum(o[key] for o, _ in ps)} | {sum(n[key] for _, n in ps)} | "
                          f"{g} | {lo} | {pv:.2g} | {med[0]:.2f} | {med[1]:.2f} |")
         t.append("")
-    ins = [(o, n) for o, n in pairs if n["on_axis"] and o["at_time"] and n["at_time"]]
-    if ins:
-        t += ["Statistic of the injections within 30 degrees of the axis whose candidate is at the merger time in "
-              f"both runs ({len(ins)}): circular over free, median "
-              f"{np.median([n['statistic'] / o['statistic'] for o, n in ins]):.3f}.", ""]
+    t += ["Statistic of the injections whose candidate is at the merger time in both runs, circular over free "
+          "(median): " + "; ".join(
+              f"viewing angle {lab}, {np.median([n['statistic'] / o['statistic'] for o, n in ins]):.3f} ({len(ins)})"
+              for lab, ins in ((lab, [(o, n) for o, n in pairs if a <= _view(n) < b and o["at_time"] and n["at_time"]])
+                               for lab, a, b in (("below 30", 0, 30), ("30 to 60", 30, 60), ("above 60", 60, 91)))
+              if ins) + ".", ""]
     return t
 
 

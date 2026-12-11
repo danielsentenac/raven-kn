@@ -194,8 +194,49 @@ The distances are medians over the 20 sites; from one site to another they vary 
 - Gates: three sites have a gate of Virgo in the data read (144 injections); they are found as often as
   the others (58 of 72 above an optimal SNR of 7, for 531 of 761 without a gate).
 
-Not done: the same injections with the EM priors (chirp mass, inclination, distance); the comparison
-with the slides analysis in the same windows; BH-NS.
+### With the inclination prior of a GRB (2026-12-11)
+
+The run above takes from the GRB its time and a position, not what it says of the inclination: a GRB
+is seen near the axis of the binary. The same sites and injections searched with circular polarisation
+instead of free (`s_limit.py grb`, `s_job.sh ... circular`; clusters 79901544 and 79901546, 1040 jobs,
+about 1300 core-hours; `results/s_limit_grb_report.md`, `runs_limit_grb/` on CIT). The four
+configurations of two detectors or more (960 injections): with one detector the polarisation changes
+nothing. Each configuration has its own 100 off-source trials per site, searched with circular
+polarisation. The comparison is injection by injection, by the viewing angle from the nearer pole
+(the half drawn isotropic has injections in every class).
+
+| Viewing angle | n | free, none louder | circular | gained | lost | p (sign test) | free, at most one louder | circular | gained | lost | p |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| below 30° | 547 | 201 | 236 | 35 | 0 | 6e-11 | 251 | 278 | 28 | 1 | 1e-07 |
+| 30° to 60° | 185 | 67 | 77 | 10 | 0 | 0.002 | 81 | 92 | 11 | 0 | 0.001 |
+| above 60° | 228 | 88 | 89 | 8 | 7 | 1 | 104 | 111 | 12 | 5 | 0.14 |
+| all | 960 | 356 | 402 | 53 | 7 | | 436 | 481 | 51 | 6 | |
+
+| Detectors | found below 30°, free | circular | SNR at which half are found, free | circular | distance found by half, free (Mpc) | circular (Mpc) | loudest off-source trial, free (median) | circular |
+|---|---|---|---|---|---|---|---|---|
+| H1L1 | 45/138 | 55/138 | 8.1 | 7.8 | 272 | 282 | 7.50 | 7.05 |
+| H1V1 | 47/133 | 51/133 | 7.8 | 7.7 | 229 | 233 | 7.45 | 7.17 |
+| L1V1 | 56/136 | 71/136 | 7.6 | 7.1 | 222 | 237 | 7.36 | 6.87 |
+| H1L1V1 | 53/140 | 59/140 | 7.8 | 7.6 | 293 | 304 | 7.59 | 7.06 |
+
+(Criterion of the second table: no off-source trial louder.)
+
+- **The inclination prior of a GRB finds more signals: 236 of 547 for 201 below 30°, 35 gained and none
+  lost.** Up to 60° it gains as well (10 gained, none lost): the circular statistic keeps the SNR up to
+  there. Above 60° it neither gains nor loses (8 and 7).
+- **The gain is a lower background, not a louder signal.** The loudest off-source trial goes from 7.4
+  to 7.6 down to 6.9 to 7.2 (medians over the sites), that of one detector alone (6.8 to 7.0); the
+  statistic of a signal found at the merger time in both runs is 0.99 of what it was (median, below 60°;
+  0.98 above).
+- The SNR at which half are found goes down by 0.1 to 0.5 (L1V1 the most, H1V1 the least), the distance
+  up by 2 to 7 %.
+- More than in block A (113 of 200 for 107, p = 0.07), where the bank was narrow (chirp mass 1.205 to
+  1.235) and the background already low.
+- The glitches among the off-source trials are the same (sites s06, s11, s12, s14; up to 27.2): the
+  polarisation does not remove a glitch of one detector.
+
+Not done: a distance prior (a GRB with a host redshift); a position known to tens of degrees (Fermi GBM)
+instead of a point; the comparison with the slides analysis in the same windows; BH-NS.
 
 ## Block A bis: parameter estimation with and without the EM priors
 

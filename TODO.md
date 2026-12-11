@@ -109,6 +109,14 @@ of 1680 are found for 670. To decide: that criterion, and the widths of the EM p
 campaign (the background is 0.7 higher than with the narrow bank of block A: what the chirp-mass prior
 could give back).
 
+With the inclination prior of a GRB (2026-12-11, circular polarisation, the four configurations of two
+detectors or more, `runs_limit_grb/` on CIT): below a viewing angle of 30°, 236 of 547 found for 201, 35
+gained and none lost; 30° to 60°, 77 of 185 for 67; above 60° no change. The background goes down
+(loudest trial 7.45 to 6.99), the signal keeps 0.99 of its statistic. A chirp mass is not given by any
+EM observation in the package (the request has the BNS range times 1 + z). Left for the seconds case:
+a distance prior (host redshift), a position known to tens of degrees (Fermi GBM), the slides analysis
+in the same windows.
+
 **Use case, another section of the paper (asked 2026-12-07):** the pipeline applied to the past O4 run
 (O4a to O4c): were there optical candidates worth triggering a GW search? Block D already replayed the
 kilonova test on the Fink ZTF archive of 2020 to 2026 (133 pass, 4 by the light curve alone): to cut to
