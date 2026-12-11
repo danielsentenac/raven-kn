@@ -28,6 +28,15 @@ polarisation changes nothing), their own off-source trials:
     condor_submit POL=circular OUT=runs_limit_grb LOGS=limit_grb QUEUE=runs_limit_grb/queue.txt paper/s_jobs.sub
     python s_limit.py collect --out runs_limit_grb --ref runs_limit
 
+The same with a distance as well (a GRB with a host redshift): the injections within 30 degrees of the
+axis, every configuration, candidates ranked by the likelihood marginalised over the distance interval
+and the inclination prior. The interval is the bin of a logarithmic grid (factor 1.2, that is +-10 %)
+that holds the true distance; each site, configuration and bin in use has its own off-source trials:
+
+    python s_limit.py dist    --ref runs_limit --out runs_limit_dist
+    condor_submit paper/s_dist_jobs.sub                  (from ~/raven_kn_paper)
+    python s_limit.py collect --out runs_limit_dist --ref runs_limit runs_limit_grb
+
 Found: the loudest candidate within 0.1 s of the merger and above every off-source trial of its site
 and configuration (false-alarm probability below 1/101).
 """
@@ -186,6 +195,43 @@ def cmd_grb(ref: Path, out: Path):
     print(len(plan), "injections,", len(rows), "jobs,", sum(", bg, " in r for r in rows), "of them backgrounds")
 
 
+DIST_STEP = 1.2                                 # distance bins: a logarithmic grid of this factor
+
+
+def cmd_dist(ref: Path, out: Path):
+    """Plan, requests and queue of the run with the distance and inclination priors."""
+    out.mkdir(parents=True, exist_ok=True)
+    sites = {s["id"]: s for s in json.loads((ref / "sites.json").read_text())}
+    v = math.radians(VIEW_MAX_DEG)
+    plan, bgs = [], {}
+    for p in json.loads((ref / "plan.json").read_text()):
+        if _view(p) >= VIEW_MAX_DEG:
+            continue
+        k = math.floor(math.log(p["distance_mpc"]) / math.log(DIST_STEP))
+        site = sites[p["site"]]
+        d = out / p["site"]
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"req_b{k}.json").write_text(json.dumps({
+            "optical": f"{p['site']}_b{k}", "ra_deg": site["ra_deg"], "dec_deg": site["dec_deg"],
+            "gps_start": site["gps"] - 5.0, "gps_end": site["gps"] + 1.0, "mchirp_range": MCHIRP_RANGE,
+            "priors": {"luminosity_distance_mpc": [DIST_STEP ** k, DIST_STEP ** (k + 1)],
+                       "viewing_angle_deg": [0.0, VIEW_MAX_DEG],
+                       "inclination_ranges_rad": [[0.0, v], [math.pi - v, math.pi]]}}, indent=1))
+        plan.append({**p, "bin": k, "bg": f"bg_{p['config']}_b{k}"})
+        bgs[(p["site"], p["config"], k)] = None
+    (out / "plan.json").write_text(json.dumps(plan, indent=1))
+    for f in ("site_ref.json", "sites.json"):
+        (out / f).write_text((ref / f).read_text())
+    rows = [(s, "bg", c, "-", f"bg_{c}_b{k}", f"{ref}/sites.json", k) for s, c, k in bgs]
+    rows += [(p["site"], "inj", p["config"], p["injection"], f"inj_{p['injection']}",
+              f"{ref}/{p['site']}/{p['injection']}.json", p["bin"]) for p in plan]
+    with open(out / "queue.txt", "w") as fh:        # s_dist_jobs.sub
+        for site, kind, c, inj, label, injfile, k in rows:
+            fh.write(", ".join([site, kind, "+".join(_ifos(c)), inj, label, injfile, f"req_b{k}.json"]
+                               + [sites[site]["frames"][i] for i in IFOS]) + "\n")
+    print(len(plan), "injections,", len(rows), "jobs,", len(bgs), "of them backgrounds")
+
+
 def _load(p: Path):
     try:
         return json.loads(p.read_text())
@@ -215,13 +261,13 @@ def _half(x, y):
     return float(a) if SNR_RANGE[0] - 1 < a < SNR_RANGE[1] + 2 else None
 
 
-def cmd_collect(out: Path, seed: int, ref: Path | None = None):
+def cmd_collect(out: Path, seed: int, ref: list | None = None):
     plan = json.loads((out / "plan.json").read_text())
     refs = json.loads((out / "site_ref.json").read_text())
     rows, missing = [], 0
     for p in plan:
         d = out / p["site"]
-        bg, res = _load(d / f"bg_{p['config']}_targeted_result.json"), _load(d / f"inj_{p['injection']}_targeted_result.json")
+        bg, res = _load(d / f"{p.get('bg') or 'bg_' + p['config']}_targeted_result.json"), _load(d / f"inj_{p['injection']}_targeted_result.json")
         if not bg or not res:
             missing += 1
             continue
@@ -308,8 +354,9 @@ def cmd_collect(out: Path, seed: int, ref: Path | None = None):
                      f"{fr([r for r in rs if r['mass1'] / r['mass2'] < 1.3])} | "
                      f"{fr([r for r in rs if r['mass1'] / r['mass2'] >= 1.3])} | "
                      + (f"{np.median(q):.2f}" if q else "-") + " |")
-    if ref is not None:
-        t += _compare(rows, json.loads((ref / "results.json").read_text()))
+    if ref:
+        t += _compare(rows, [r for d in ref for r in json.loads((d / "results.json").read_text())],
+                      " and ".join(str(d) for d in ref))
     (out / "report.md").write_text("\n".join(t) + "\n")
     print("\n".join(t))
 
@@ -320,18 +367,18 @@ def _view(r: dict) -> float:
     return min(d, 180.0 - d)
 
 
-def _compare(rows: list, ref_rows: list) -> list:
-    """This run against the run without prior, injection by injection."""
+def _compare(rows: list, ref_rows: list, name: str) -> list:
+    """This run against a reference run (the last one given that has the injection), injection by injection."""
     old = {(r["site"], r["injection"]): r for r in ref_rows}
     pairs = [(old[(r["site"], r["injection"])], r) for r in rows if (r["site"], r["injection"]) in old]
-    t = ["", "## Against the search without prior, injection by injection", "",
-         "The same injections and sites, free polarisation (without prior) and circular polarisation (this "
-         "run), each with its own off-source trials, by the viewing angle from the nearer pole. Gained: found here and not without prior; lost: the "
-         "reverse. p: two-sided sign test on gained and lost.", ""]
+    t = ["", f"## Against the reference ({name}), injection by injection", "",
+         "The same injections and sites in the reference run and in this run, each with its own off-source "
+         "trials, by the viewing angle from the nearer pole. Gained: found here and not in the reference; lost: "
+         "the reverse. p: two-sided sign test on gained and lost.", ""]
     for title, key in (("no off-source trial louder", "found"), ("at most one off-source trial louder", "found_2")):
         t += [f"### Found: {title}", "",
-              "| Detectors | Viewing angle (degrees) | n | free | circular | gained | lost | p | loudest trial, free (median) | "
-              "circular |", "|---|---|---|---|---|---|---|---|---|---|"]
+              "| Detectors | Viewing angle (degrees) | n | reference | this run | gained | lost | p | loudest trial, "
+              "reference (median) | this run |", "|---|---|---|---|---|---|---|---|---|---|"]
         for c in [c for c in CONFIGS if any(n["config"] == c for _, n in pairs)] + ["all"]:
             for lab, lo_v, hi_v in (("below 30", 0, 30), ("30 to 60", 30, 60), ("above 60", 60, 91)):
                 ps = [(o, n) for o, n in pairs if (c == "all" or n["config"] == c) and lo_v <= _view(n) < hi_v]
@@ -340,13 +387,12 @@ def _compare(rows: list, ref_rows: list) -> list:
                 g = sum(n[key] and not o[key] for o, n in ps)
                 lo = sum(o[key] and not n[key] for o, n in ps)
                 pv = min(1.0, 2 * sum(math.comb(g + lo, k) for k in range(min(g, lo) + 1)) / 2 ** (g + lo))
-                med = [float(np.median(sorted({x["site"] + x["config"]: x["loudest_offsource"]
-                                               for x in (o if i == 0 else n for o, n in ps)}.values())))
+                med = [float(np.median([x["loudest_offsource"] for x in (o if i == 0 else n for o, n in ps)]))
                        for i in (0, 1)]
                 t.append(f"| {c} | {lab} | {len(ps)} | {sum(o[key] for o, _ in ps)} | {sum(n[key] for _, n in ps)} | "
                          f"{g} | {lo} | {pv:.2g} | {med[0]:.2f} | {med[1]:.2f} |")
         t.append("")
-    t += ["Statistic of the injections whose candidate is at the merger time in both runs, circular over free "
+    t += ["Statistic of the injections whose candidate is at the merger time in both runs, this run over the reference "
           "(median): " + "; ".join(
               f"viewing angle {lab}, {np.median([n['statistic'] / o['statistic'] for o, n in ins]):.3f} ({len(ins)})"
               for lab, ins in ((lab, [(o, n) for o, n in pairs if a <= _view(n) < b and o["at_time"] and n["at_time"]])
@@ -357,10 +403,12 @@ def _compare(rows: list, ref_rows: list) -> list:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["sites", "plan", "collect", "grb"])
+    ap.add_argument("cmd", choices=["sites", "plan", "collect", "grb", "dist"])
     ap.add_argument("--b", type=Path, default=Path("runs_b"), help="the directory of block B (frames, manifests)")
     ap.add_argument("--out", type=Path, default=Path("runs_limit"))
-    ap.add_argument("--ref", type=Path, default=None, help="grb, collect: the run without prior")
+    ap.add_argument("--ref", type=Path, nargs="+", default=None,
+                    help="grb, dist: the run without prior; collect: the runs to compare with, injection by "
+                         "injection (of two that have an injection, the last given)")
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--workers", type=int, default=1)
@@ -370,7 +418,9 @@ def main():
     elif args.cmd == "plan":
         cmd_plan(args.b, args.out, args.seed, args.workers)
     elif args.cmd == "grb":
-        cmd_grb(args.ref, args.out)
+        cmd_grb(args.ref[0], args.out)
+    elif args.cmd == "dist":
+        cmd_dist(args.ref[0], args.out)
     else:
         cmd_collect(args.out, args.seed, args.ref)
 
