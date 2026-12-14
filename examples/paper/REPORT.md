@@ -235,8 +235,52 @@ polarisation. The comparison is injection by injection, by the viewing angle fro
 - The glitches among the off-source trials are the same (sites s06, s11, s12, s14; up to 27.2): the
   polarisation does not remove a glitch of one detector.
 
-Not done: a distance prior (a GRB with a host redshift); a position known to tens of degrees (Fermi GBM)
-instead of a point; the comparison with the slides analysis in the same windows; BH-NS.
+### With a distance as well: a GRB with a host redshift (2026-12-11)
+
+The 945 injections within 30° of the axis, in the seven configurations (the distance prior acts on one
+detector too), searched with circular polarisation and the candidates ranked by the likelihood
+marginalised over the EM priors (`--distance-prior`): viewing angle below 30°, and a distance interval
+of ±10 % that holds the true distance, the bin of a logarithmic grid of factor 1.2 (`s_limit.py dist`,
+`s_dist_jobs.sub`; clusters 79902563 and 79902573, 1522 jobs, about 7000 core-hours;
+`results/s_limit_dist_report.md`, `runs_limit_dist/` on CIT). The statistic depends on the interval:
+each site, configuration and bin in use has its own 100 off-source trials (577 backgrounds). Reference,
+injection by injection: the run with circular polarisation for two detectors or more, the run without
+prior for one detector (the polarisation changes nothing there).
+
+| Detectors | n | reference, none louder | with distance | gained | lost | reference, at most one louder | with distance | gained | lost |
+|---|---|---|---|---|---|---|---|---|---|
+| H1 | 133 | 47 | 50 | 3 | 0 | 65 | 68 | 3 | 0 |
+| L1 | 133 | 62 | 62 | 1 | 1 | 67 | 67 | 1 | 1 |
+| V1 | 132 | 58 | 60 | 2 | 0 | 67 | 70 | 3 | 0 |
+| H1L1 | 138 | 55 | 55 | 0 | 0 | 67 | 69 | 2 | 0 |
+| H1V1 | 133 | 51 | 54 | 3 | 0 | 65 | 73 | 8 | 0 |
+| L1V1 | 136 | 71 | 68 | 0 | 3 | 75 | 77 | 2 | 0 |
+| H1L1V1 | 140 | 59 | 59 | 2 | 2 | 71 | 76 | 5 | 0 |
+| all | 945 | 403 | 408 | 11 | 6 | 477 | 500 | 24 | 1 |
+
+- **The distance brings little, and whether it brings anything depends on the criterion.** With no
+  off-source trial louder: 408 of 945 for 403, 11 gained and 6 lost (sign test p = 0.33), nothing. With
+  one louder trial allowed: 500 for 477, 24 gained and 1 lost (p = 1.5e-06), a gain of 5 %.
+- **Background and signal go down together.** The loudest off-source trial goes from 6.95 to 6.28
+  (median; 0.90), the statistic of a signal found at the merger time in both runs to 0.94 of what it was
+  (median of 611): the net is some 3 % in SNR. The injections are at the limit by construction, where the
+  prior allows the amplitude that noise gives, as in block A (113 of 200 with and without the distance).
+- The SNR at which half are found does not move beyond its uncertainty (H1L1V1 7.5 for 7.6, H1L1 7.6 for
+  7.8, L1 7.0 for 7.2, V1 7.3 for 7.1; the reference values are over all its injections, not only those
+  below 30°).
+- With "no trial louder" the threshold of a site is the largest of 100 trials, a new draw for each
+  distance bin: 11 gained and 6 lost is what that scatter gives. The second largest is steadier, and
+  shows the small gain.
+- The glitches among the off-source trials stay (up to 22.1): a distance does not remove a glitch.
+- Cost: five times that of the run with the polarisation alone, for the backgrounds by distance bin.
+
+**The three runs together** (injections below 30°, two detectors or more, 547; no trial louder / at most
+one louder): without prior 201 / 251; with the inclination of the GRB 236 / 278; with its distance as
+well 236 / 295. One detector alone (398): without prior 167 / 199; with the distance 172 / 205.
+
+Not done: a position known to tens of degrees (Fermi GBM) instead of a point; the comparison with the
+slides analysis in the same windows; a source nearer than the limit, where a distance prior separates it
+from noise; BH-NS.
 
 ## Block A bis: parameter estimation with and without the EM priors
 

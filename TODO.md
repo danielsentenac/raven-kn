@@ -113,9 +113,14 @@ With the inclination prior of a GRB (2026-12-11, circular polarisation, the four
 detectors or more, `runs_limit_grb/` on CIT): below a viewing angle of 30°, 236 of 547 found for 201, 35
 gained and none lost; 30° to 60°, 77 of 185 for 67; above 60° no change. The background goes down
 (loudest trial 7.45 to 6.99), the signal keeps 0.99 of its statistic. A chirp mass is not given by any
-EM observation in the package (the request has the BNS range times 1 + z). Left for the seconds case:
-a distance prior (host redshift), a position known to tens of degrees (Fermi GBM), the slides analysis
-in the same windows.
+EM observation in the package (the request has the BNS range times 1 + z).
+
+With a distance as well (2026-12-11, a GRB with a host redshift: interval of +-10 % around the true
+distance, 945 injections below 30°, seven configurations, 7000 core-hours, `runs_limit_dist/` on CIT):
+little. No trial louder: 408 of 945 for 403 (11 gained, 6 lost, p = 0.33); at most one louder: 500 for
+477 (24 gained, 1 lost). Background and signal go down together (0.90 and 0.94). Left for the seconds
+case: a position known to tens of degrees (Fermi GBM), the slides analysis in the same windows, the
+"found" criterion (the two give different answers here).
 
 **Use case, another section of the paper (asked 2026-12-07):** the pipeline applied to the past O4 run
 (O4a to O4c): were there optical candidates worth triggering a GW search? Block D already replayed the
