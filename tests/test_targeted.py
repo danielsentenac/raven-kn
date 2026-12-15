@@ -545,3 +545,36 @@ def test_glitch_gated_on_the_merger_one_detector():
     assert kept.gates["H1"] and abs(kept.loudest_gps - T_INJ) < 0.01
     assert kept.loudest_rho_net > 0.75 * clean.loudest_rho_net
     assert abs(lost.loudest_gps - T_INJ) > 1 and lost.loudest_rho_net < 7
+
+
+def test_sky_offsets():
+    from raven_kn.targeted.search import _delays, sky_offsets
+    ifos = ("H1", "L1", "V1")
+    sky = sky_offsets(ifos, RA, DEC, T_INJ, 10.0, FS)
+    assert sky[0] == (RA, DEC, (0, 0, 0))
+    assert len({o for _, _, o in sky}) == len(sky) > 10 and all(o[0] == 0 for _, _, o in sky)
+    ref = _delays(ifos, RA, DEC, T_INJ)
+    for ra, dec, off in sky[1:]:                       # the offsets are the changes of the time differences
+        d = _delays(ifos, ra, dec, T_INJ)
+        for i, o in zip(ifos[1:], off[1:]):
+            assert abs(-o / FS - ((d[i] - ref[i]) - (d["H1"] - ref["H1"]))) <= 0.5 / FS + 1e-9
+    assert len(sky_offsets(ifos, RA, DEC, T_INJ, 10.0, FS, step=2)) < len(sky)
+    assert len(sky_offsets(("H1", "L1"), RA, DEC, T_INJ, 10.0, FS)) < len(sky)
+
+
+def test_coherent_sky_radius_finds_a_signal_away_from_the_centre():
+    """The search is centred 8 degrees from the injection: at that point alone the detectors' SNRs are
+    combined at the wrong time differences; with the positions within 12 degrees the signal is
+    found as at its true position."""
+    f = synthetic_fetcher(inject=True)
+    true = run(_coh_cfg(n_slides=0), f, progress=False).subsegments[0]
+    kw = {"n_slides": 0, "ra_deg": RA + 6.0, "dec_deg": DEC + 6.0}
+    point = run(_coh_cfg(**kw), f, progress=False).subsegments[0]
+    grid = run(_coh_cfg(sky_radius_deg=12.0, **kw), f, progress=False).subsegments[0]
+    assert point.loudest_rho_coh < 0.9 * true.loudest_rho_coh
+    assert grid.loudest_rho_coh > 0.97 * true.loudest_rho_coh and abs(grid.loudest_gps - T_INJ) < 0.03
+    assert grid.n_sky > 10 and "sky positions" in grid.notes and point.n_sky is None
+    ra, dec = grid.loudest_ra_dec_deg
+    assert abs(dec - DEC) < 12 and grid.loudest_rho_null < 4
+    par = run(_coh_cfg(sky_radius_deg=12.0, workers=2, **kw), f, progress=False).subsegments[0]
+    assert par.loudest_rho_net == pytest.approx(grid.loudest_rho_net) and par.loudest_ra_dec_deg == grid.loudest_ra_dec_deg

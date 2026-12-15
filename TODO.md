@@ -118,9 +118,17 @@ EM observation in the package (the request has the BNS range times 1 + z).
 With a distance as well (2026-12-11, a GRB with a host redshift: interval of +-10 % around the true
 distance, 945 injections below 30°, seven configurations, 7000 core-hours, `runs_limit_dist/` on CIT):
 little. No trial louder: 408 of 945 for 403 (11 gained, 6 lost, p = 0.33); at most one louder: 500 for
-477 (24 gained, 1 lost). Background and signal go down together (0.90 and 0.94). Left for the seconds
-case: a position known to tens of degrees (Fermi GBM), the slides analysis in the same windows, the
-"found" criterion (the two give different answers here).
+477 (24 gained, 1 lost). Background and signal go down together (0.90 and 0.94).
+
+With a Fermi-GBM position (2026-12-14, `--sky-radius 15` around a centre displaced by 2° to 15°, 68 %
+within 7°, circular polarisation, same 960 injections, `runs_limit_gbm/` on CIT): 373 of 960 found for
+402 at the true position and 356 without prior (446, 481 and 436 with one louder trial allowed); below
+30°, 216 of 547 for 236 (1 gained, 21 lost). The signal is recovered in full (1.012), the background
+goes up with the number of positions (loudest trial 6.99 to 7.35; 11 positions for H1L1, 192 for
+H1L1V1). No trend with the displacement. 1414 core-hours.
+
+Left for the seconds case: the slides analysis in the same windows, the "found" criterion (the two give
+different answers for the distance), the GBM position without the inclination prior.
 
 **Use case, another section of the paper (asked 2026-12-07):** the pipeline applied to the past O4 run
 (O4a to O4c): were there optical candidates worth triggering a GW search? Block D already replayed the

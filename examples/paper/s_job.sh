@@ -1,5 +1,5 @@
 #!/bin/bash
-#   s_job.sh <bg|inj> <detectors, e.g. H1 or H1+V1> <injection|-> <label> <ra> <dec> <gps start> <gps end> H1.gwf L1.gwf V1.gwf [free|circular]
+#   s_job.sh <bg|inj> <detectors, e.g. H1 or H1+V1> <injection|-> <label> <ra> <dec> <gps start> <gps end> H1.gwf L1.gwf V1.gwf [free|circular [sky radius in degrees]]
 # Limit of detectability in a window of seconds (s_limit.py): the detectors given, every binary of two
 # neutron stars (chirp mass 0.95 to 2.05), no EM prior, no two-detector requirement, one detector
 # allowed, candidates inside a gate kept. bg: 100 off-source trials; inj: the injection alone.
@@ -19,6 +19,7 @@ if [ "$5" = request ]; then      # s_dist_jobs.sub: <request> in place of <ra> <
     WHERE="--request $6 --polarisation circular --distance-prior"; H=$7; L=$8; V=$9
 else
     WHERE="--ra $5 --dec $6 --gps-start $7 --gps-end $8 --polarisation ${12:-free}"; H=$9; L=${10}; V=${11}
+    if [ -n "${13}" ] && [ "${13}" != 0 ]; then WHERE="$WHERE --sky-radius ${13}"; fi    # position known to degrees
 fi
 python -m raven_kn.cli targeted $WHERE --ifos $DETS \
     --statistic coherent --n-slides 0 --mchirp-min 0.95 --mchirp-max 2.05 \

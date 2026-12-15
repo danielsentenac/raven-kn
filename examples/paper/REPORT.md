@@ -278,7 +278,46 @@ prior for one detector (the polarisation changes nothing there).
 one louder): without prior 201 / 251; with the inclination of the GRB 236 / 278; with its distance as
 well 236 / 295. One detector alone (398): without prior 167 / 199; with the distance 172 / 205.
 
-Not done: a position known to tens of degrees (Fermi GBM) instead of a point; the comparison with the
+### With a position known to degrees: a Fermi-GBM GRB (2026-12-14)
+
+The three runs above search at the true position. A GRB seen by Fermi GBM alone has a position known to
+degrees. Here the search is centred on a position displaced from the true one (one draw per site, 68 %
+within 7°: from 2.2° to 15.2°) and covers a radius of 15° around it (`--sky-radius 15`): every position
+in the radius whose arrival-time differences between the detectors differ by one sample (2048 Hz), each
+with its own antenna patterns, the loudest kept, for the off-source trials as for the window. Circular
+polarisation as in the GRB run, the same 960 injections and 20 sites, the four configurations of two
+detectors or more (`runs_limit_gbm/` on CIT, `results/s_limit_gbm_report.md`).
+
+| | no prior, true position | GRB inclination, true position | GRB inclination, GBM position |
+|---|---|---|---|
+| found, no trial louder (of 960) | 356 | 402 | 373 |
+| found, at most one louder | 436 | 481 | 446 |
+| below 30°, no trial louder (of 547) | 201 | 236 | 216 |
+| below 30°, at most one louder | 251 | 278 | 262 |
+| loudest off-source trial (median) | 7.45 | 6.99 | 7.35 |
+
+- **The position error costs most of what the inclination gave.** Below 30°, against the run at the true
+  position: 216 for 236, 1 gained and 21 lost (sign test p = 1.1e-05); with one louder trial allowed 262
+  for 278, 2 gained and 18 lost (p = 0.0004). Some 40 % of the gain of the inclination prior is left.
+- **By the background, not by the signal.** The loudest off-source trial goes from 6.99 to 7.35 (median),
+  the largest of more positions; the statistic of a signal at the merger time in both runs is 1.012 of
+  what it was (median of 585): the signal is recovered in full, away from the centre of the search.
+- **More with three detectors.** Positions searched (median over the sites, smallest and largest): H1L1 11
+  (8 to 11), L1V1 25 (11 to 29), H1V1 28 (6 to 30), H1L1V1 192 (37 to 253). Loudest trial: H1L1V1 7.05 to
+  7.47, H1L1 7.05 to 7.37, L1V1 6.87 to 7.15, H1V1 7.17 to 7.31. The SNR at which half are found: H1L1 7.9,
+  H1V1 7.7, L1V1 7.4, H1L1V1 7.8.
+- **The size of the displacement does not show.** Found (no trial louder), true position then GBM
+  position, by displacement of the centre: below 5° (5 sites) 127 and 115; 5° to 8° (7 sites) 105 and 99;
+  8° to 10° (7 sites) 147 and 141; the site at 15.2°, outside the radius by 0.2°, 23 and 18 of 48. What
+  costs is the number of positions searched, the same wherever the source is in the radius.
+- The position of the loudest candidate, for the injections found: at 3.6° from the true position with
+  three detectors (median), 4.8° with H1L1, 6.4° and 7.1° with L1V1 and H1V1; nearer than the centre of
+  the search for 305 of 446. Two detectors give a ring, not a point.
+- Cost: 1414 core-hours for 1275 at the true position; the three-detector backgrounds take up to 7 hours.
+- Not run: the same position error without the inclination prior, and a larger error (a radius of 15°
+  holds more than 99 % of an error of 7° at 68 %; many GBM positions are worse).
+
+Not done: the comparison with the
 slides analysis in the same windows; a source nearer than the limit, where a distance prior separates it
 from noise; BH-NS.
 

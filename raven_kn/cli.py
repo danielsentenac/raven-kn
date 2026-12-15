@@ -107,6 +107,12 @@ def main(argv=None):
                    help="coherent statistic: rank candidates by the likelihood marginalised over the "
                         "request's EM distance and inclination prior (or --distance-range)")
     g.add_argument("--distance-range", help="EM luminosity distance interval in Mpc, as lo,hi")
+    g.add_argument("--sky-radius", type=float, default=None, metavar="DEG",
+                   help="coherent statistic: the position is known to this radius only (a GRB seen by "
+                        "Fermi GBM); the positions within it are all tried, in the background as well")
+    g.add_argument("--sky-step", type=int, default=None, metavar="SAMPLES",
+                   help="with --sky-radius: two positions are distinct when the arrival-time "
+                        "differences between detectors change by this many samples (default 1)")
     g.add_argument("--coinc-threshold", type=float, default=None,
                    help="a candidate needs two detectors above this SNR (default 4; 0: one detector "
                         "is enough)")
@@ -537,6 +543,10 @@ def main(argv=None):
             kw["polarisation"] = args.polarisation
         if args.coinc_threshold is not None:
             kw["coinc_threshold"] = args.coinc_threshold
+        if args.sky_radius:
+            kw["sky_radius_deg"] = args.sky_radius
+        if args.sky_step:
+            kw["sky_step_samples"] = args.sky_step
         if args.single_detector:
             kw["single_detector"] = True
         if args.no_gate_veto:

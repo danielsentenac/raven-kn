@@ -150,6 +150,13 @@ class TargetedSearchConfig:
     distance_range_mpc: Optional[Sequence[float]] = None        # EM priors (search request)
     inclination_ranges_rad: Optional[Sequence[Sequence[float]]] = None
     prior_samples: Optional[str] = None      # npz with joint luminosity_distance, cos_iota samples
+    sky_radius_deg: float = 0.0              # coherent: the position is known to this radius only (a
+                                             # GRB seen by Fermi GBM): every position within it that
+                                             # changes the arrival-time differences between detectors
+                                             # by sky_step_samples is tried, the loudest kept. The
+                                             # off-source trials and the slides are searched the same
+                                             # way: more positions, a louder background
+    sky_step_samples: int = 1
     distance_prior_floor: float = 5.0        # evaluated where the reweighted coherent SNR exceeds this
     distance_prior_n: int = 1024             # prior draws
     null_min: float = 5.25                   # coherent: null-SNR cut (PyGRB's --null-min/-grad/-step)
@@ -507,6 +514,8 @@ class SubsegmentResult:
     loudest_rho_network: Optional[float] = None
     loudest_chisq_r: Optional[float] = None  # coherent, network chi-square: reduced value
     loudest_prior_lnl: Optional[float] = None            # coherent with distance_prior: ln likelihood ratio
+    loudest_ra_dec_deg: Optional[list] = None            # coherent with sky_radius_deg: where it is loudest
+    n_sky: Optional[int] = None                          # and the number of positions tried
     loudest_distance_circular_mpc: Optional[float] = None   # coherent: distance of the loudest candidate
                                                             # if seen face-on or face-away (upper bound
                                                             # on the distance for other inclinations)
@@ -570,6 +579,35 @@ def _delays(ifos, ra_deg, dec_deg, gps):
     t = lal.LIGOTimeGPS(float(gps))
     return {i: lal.TimeDelayFromEarthCenter(lal.cached_detector_by_prefix[i].location, ra, dec, t)
             for i in ifos}
+
+
+def sky_offsets(ifos, ra_deg: float, dec_deg: float, gps: float, radius_deg: float, fs: float,
+                step: int = 1, spacing_deg: float = 0.5) -> list[tuple[float, float, tuple[int, ...]]]:
+    """Sky positions within ``radius_deg`` of (ra, dec) that differ in what a
+    coherent search can see: the arrival-time differences between detectors,
+    to ``step`` samples. Returns (ra, dec, offsets): the shift in samples of
+    each detector's SNR series against the first detector's, relative to the
+    central position, which comes first with offsets of zero. Of the
+    positions that share their offsets the nearest to the centre is kept
+    (rings of ``spacing_deg`` outwards)."""
+    ra0, dec0 = math.radians(ra_deg), math.radians(dec_deg)
+    pts = [(ra_deg, dec_deg)]
+    for k in range(1, int(radius_deg / spacing_deg + 1e-9) + 1):
+        r = math.radians(k * spacing_deg)
+        for th in np.arange(max(int(round(2 * math.pi * k)), 6)) * 2 * math.pi / max(int(round(2 * math.pi * k)), 6):
+            dec = math.asin(math.sin(dec0) * math.cos(r) + math.cos(dec0) * math.sin(r) * math.cos(th))
+            ra = ra0 + math.atan2(math.sin(th) * math.sin(r) * math.cos(dec0),
+                                  math.cos(r) - math.sin(dec0) * math.sin(dec))
+            pts.append((math.degrees(ra) % 360.0, math.degrees(dec)))
+    ref = _delays(ifos, ra_deg, dec_deg, gps)
+    seen: dict = {}
+    for ra, dec in pts:
+        d = _delays(ifos, ra, dec, gps)
+        rel = [(d[i] - ref[i]) - (d[ifos[0]] - ref[ifos[0]]) for i in ifos]
+        key = tuple(int(round(x * fs / step)) for x in rel)
+        # sample n of a detector is the time start + delay + n / fs: a later arrival is a larger n
+        seen.setdefault(key, (ra, dec, tuple(-k * step for k in key)))
+    return list(seen.values())
 
 
 def _condition(ts, f_low, gate_threshold, gate_width=0.25, gate_taper=0.25, passes=1):
@@ -1221,6 +1259,15 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
     net_chisq = bool(cfg.chisq_bins) and cfg.coherent_chisq == "network"
     has_null = len(ifos) >= 3 or cfg.polarisation != "free"    # circular: one null even with 2
     draws = prior_draws(cfg) if cfg.distance_prior else None
+    # positions tried: the central one, and with sky_radius_deg those around it (shifts of the SNR series)
+    sky = (sky_offsets(ifos, cfg.ra_deg, cfg.dec_deg, 0.5 * (start + end), cfg.sky_radius_deg, fs,
+                       cfg.sky_step_samples)
+           if cfg.sky_radius_deg > 0 and len(ifos) > 1 else [(cfg.ra_deg, cfg.dec_deg, (0,) * len(ifos))])
+    sky_off = np.array([o for _, _, o in sky], dtype=np.int64)        # (n_sky, n_ifos) samples
+    sky_ant = [(fp, fx)]
+    for ra_p, dec_p, _ in sky[1:]:
+        a = _antenna(ifos, ra_p, dec_p, 0.5 * (start + end))
+        sky_ant.append((np.array([a[i][0] for i in ifos]), np.array([a[i][1] for i in ifos])))
     stretch: dict = {}                               # data prepared for the gated chi-square
     # sample n of a detector's SNR is the detector time start + delay + n / fs
     gmask = [gate_mask(gates.get(i, []), start + delays[i], L, fs, cfg.gate_width_s + cfg.gate_taper_s)
@@ -1296,21 +1343,23 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
             z.append(zi)
             chi.append(ci)
             sig.append(4 * st.delta_f / norm)       # sqrt(sigmasq): matched_filter_core's norm
-        proj = ([coherent_projector(sig, fp, fx)] if cfg.polarisation == "free"
-                else circular_projectors(sig, fp, fx, cfg.polarisation))
+        projs = [[coherent_projector(sig, a, b)] if cfg.polarisation == "free"
+                 else circular_projectors(sig, a, b, cfg.polarisation) for a, b in sky_ant]
         above = [np.flatnonzero(np.abs(zi) >= thr) for zi in z]
-        for k in range(len(shifts)):
-            pos = np.concatenate([(a + sh[k, d]) % L for d, a in enumerate(above)])
+        for k, ip in ((k, ip) for k in range(len(shifts)) for ip in range(len(sky))):
+            sk = sh[k] + sky_off[ip]                 # the slide and the sky position: one shift per detector
+            proj, (fp, fx) = projs[ip], sky_ant[ip]
+            pos = np.concatenate([(a + sk[d]) % L for d, a in enumerate(above)])
             if not len(pos):
                 continue
             u, c = np.unique(pos, return_counts=True)
             cand = u[c >= min_coinc]
             for d, gm in enumerate(gmask):           # no candidate inside a gate of one of its detectors
                 if gm is not None and len(cand):
-                    cand = cand[~gm[(cand - sh[k, d]) % L]]
+                    cand = cand[~gm[(cand - sk[d]) % L]]
             if not len(cand):
                 continue
-            Z = np.stack([z[d][(cand - sh[k, d]) % L] for d in range(len(ifos))])   # (n_ifo, n_cand)
+            Z = np.stack([z[d][(cand - sk[d]) % L] for d in range(len(ifos))])   # (n_ifo, n_cand)
             net2 = np.sum(np.abs(Z) ** 2, axis=0)
             coh2 = np.max([np.real(np.einsum("ic,ij,jc->c", Z.conj(), P, Z)) for P in proj], axis=0)
             coh = np.sqrt(np.clip(coh2, 0, None))
@@ -1318,7 +1367,7 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
             stat = coh.copy()
             chir = None
             if net_chisq:            # PyGRB: one chi-square over the network reweights the coherent SNR
-                C = np.stack([chi[d][(cand - sh[k, d]) % L] for d in range(len(ifos))])
+                C = np.stack([chi[d][(cand - sk[d]) % L] for d in range(len(ifos))])
                 chir = C.sum(axis=0) / (dof * len(ifos))
                 stat = np.asarray(newsnr(coh, chir), dtype=float)
             if has_null:
@@ -1345,7 +1394,7 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
                     wa = np.asarray(sig) * (fp + 1j * fx)
                     d_eff = min(np.vdot(w, w).real / max(abs(np.vdot(w, Z[:, j])), 1e-12)
                                 for w in (wc, wa))
-                    best = {"stat": float(stat[j]), "it": it, "ib": int(cand[j]),
+                    best = {"stat": float(stat[j]), "it": it, "ib": int(cand[j]), "sky": ip,
                             "lnl": float(lnl[j]) if lnl is not None else None, "d_eff": float(d_eff),
                             "coh": float(coh[j]), "null": float(null[j]),
                             "chir": float(chir[j]) if chir is not None else None,
@@ -1393,8 +1442,14 @@ def _coherent_subsegment(cfg, bank, ifos, stilde, psds, delays, gates, start, en
                               ", one detector: no null stream, no slides, no significance without "
                               "off-source trials" if single else ", 2 detectors: no null stream")
                            + ", delays " + ", ".join(f"{i}:{delays[i] * 1e3:+.1f} ms" for i in ifos)
-                           + (", loudest removed from background" if removed else ""),
+                           + (", loudest removed from background" if removed else "")
+                           + (f", {len(sky)} sky positions within {cfg.sky_radius_deg:g} deg"
+                              if cfg.sky_radius_deg > 0 else ""),
                            statistic="coherent")
+    if cfg.sky_radius_deg > 0:
+        res.n_sky = len(sky)
+        if loud > 0:
+            res.loudest_ra_dec_deg = [float(x) for x in sky[best.get("sky", 0)][:2]]
     res.background_unremoved = unremoved
     if loud > 0:
         res.loudest_rho_coh, res.loudest_rho_null = best["coh"], best["null"]

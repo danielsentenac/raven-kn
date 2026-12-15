@@ -37,6 +37,16 @@ that holds the true distance; each site, configuration and bin in use has its ow
     condor_submit paper/s_dist_jobs.sub                  (from ~/raven_kn_paper)
     python s_limit.py collect --out runs_limit_dist --ref runs_limit runs_limit_grb
 
+The same as the GRB run with a position known to degrees only (a GRB seen by Fermi GBM): the search is
+centred on a position displaced from the true one by a GBM-like error (one draw per site, 68 % within
+GBM_R68_DEG) and tries the positions within GBM_RADIUS_DEG of it (--sky-radius), in the off-source
+trials as well. Circular polarisation, the configurations of two detectors or more:
+
+    python s_limit.py gbm     --ref runs_limit --out runs_limit_gbm
+    condor_submit CODE=runs_gbm_20261214 POL=circular SKY=15 OUT=runs_limit_gbm LOGS=limit_gbm \
+        QUEUE=runs_limit_gbm/queue.txt paper/s_jobs.sub
+    python s_limit.py collect --out runs_limit_gbm --ref runs_limit_grb
+
 Found: the loudest candidate within 0.1 s of the merger and above every off-source trial of its site
 and configuration (false-alarm probability below 1/101).
 """
@@ -193,6 +203,41 @@ def cmd_grb(ref: Path, out: Path):
     rows = [ln for ln in (ref / "queue.txt").read_text().splitlines() if ln.split(", ")[2] in dets]
     (out / "queue.txt").write_text("\n".join(rows) + "\n")            # the injection files stay in ref
     print(len(plan), "injections,", len(rows), "jobs,", sum(", bg, " in r for r in rows), "of them backgrounds")
+
+
+GBM_R68_DEG, GBM_RADIUS_DEG = 7.0, 15.0         # error of the position (68 % within), radius searched
+
+
+def cmd_gbm(ref: Path, out: Path, seed: int):
+    """Plan and queue of the run with a position known to degrees: one displaced centre per site."""
+    out.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng([seed, 77])
+    sigma = GBM_R68_DEG / math.sqrt(-2 * math.log(1 - 0.68))        # per axis: 68 % within GBM_R68_DEG
+    sites = json.loads((ref / "sites.json").read_text())
+    for s in sites:
+        r = math.radians(float(np.hypot(*rng.normal(0, sigma, 2))))
+        th, ra0, dec0 = float(rng.uniform(0, 2 * math.pi)), math.radians(s["ra_deg"]), math.radians(s["dec_deg"])
+        dec = math.asin(math.sin(dec0) * math.cos(r) + math.cos(dec0) * math.sin(r) * math.cos(th))
+        ra = ra0 + math.atan2(math.sin(th) * math.sin(r) * math.cos(dec0), math.cos(r) - math.sin(dec0) * math.sin(dec))
+        s.update(centre_ra_deg=math.degrees(ra) % 360.0, centre_dec_deg=math.degrees(dec), offset_deg=math.degrees(r))
+    (out / "sites.json").write_text(json.dumps(sites, indent=1))
+    (out / "site_ref.json").write_text((ref / "site_ref.json").read_text())
+    by = {s["id"]: s for s in sites}
+    multi = [c for c in CONFIGS if len(_ifos(c)) > 1]
+    plan = [{**p, "offset_deg": by[p["site"]]["offset_deg"]}
+            for p in json.loads((ref / "plan.json").read_text()) if p["config"] in multi]
+    (out / "plan.json").write_text(json.dumps(plan, indent=1))
+    dets = {"+".join(_ifos(c)) for c in multi}
+    rows = []
+    for ln in (ref / "queue.txt").read_text().splitlines():         # the injection files stay in ref
+        f = ln.split(", ")
+        if f[2] in dets:
+            f[6], f[7] = f"{by[f[0]]['centre_ra_deg']:.6f}", f"{by[f[0]]['centre_dec_deg']:.6f}"
+            rows.append(", ".join(f))
+            (out / f[0]).mkdir(exist_ok=True)
+    (out / "queue.txt").write_text("\n".join(rows) + "\n")
+    print(len(plan), "injections,", len(rows), "jobs,", sum(", bg, " in r for r in rows), "of them backgrounds; "
+          "offsets (deg):", " ".join(f"{s['offset_deg']:.1f}" for s in sites))
 
 
 DIST_STEP = 1.2                                 # distance bins: a logarithmic grid of this factor
@@ -403,11 +448,11 @@ def _compare(rows: list, ref_rows: list, name: str) -> list:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["sites", "plan", "collect", "grb", "dist"])
+    ap.add_argument("cmd", choices=["sites", "plan", "collect", "grb", "dist", "gbm"])
     ap.add_argument("--b", type=Path, default=Path("runs_b"), help="the directory of block B (frames, manifests)")
     ap.add_argument("--out", type=Path, default=Path("runs_limit"))
     ap.add_argument("--ref", type=Path, nargs="+", default=None,
-                    help="grb, dist: the run without prior; collect: the runs to compare with, injection by "
+                    help="grb, dist, gbm: the run without prior; collect: the runs to compare with, injection by "
                          "injection (of two that have an injection, the last given)")
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
@@ -419,6 +464,8 @@ def main():
         cmd_plan(args.b, args.out, args.seed, args.workers)
     elif args.cmd == "grb":
         cmd_grb(args.ref[0], args.out)
+    elif args.cmd == "gbm":
+        cmd_gbm(args.ref[0], args.out, args.seed)
     elif args.cmd == "dist":
         cmd_dist(args.ref[0], args.out)
     else:

@@ -2,9 +2,11 @@
 # Submit from ~/raven_kn_paper; one site alone: condor_submit QUEUE=runs_limit/queue_s00.txt paper/s_jobs.sub
 # With the inclination prior of a GRB (s_limit.py grb): condor_submit POL=circular OUT=runs_limit_grb
 #   LOGS=limit_grb QUEUE=runs_limit_grb/queue.txt paper/s_jobs.sub
+# With a position known to degrees (s_limit.py gbm): SKY=<radius in degrees> and CODE=<a copy of the code
+#   that has --sky-radius>.
 universe              = vanilla
 executable            = $(CODE:runs_single_20261207)/s_job.sh
-arguments             = $(kind) $(dets) $(inj) $(label) $(ra) $(dec) $(a) $(b) $(H) $(L) $(V) $(POL:free)
+arguments             = $(kind) $(dets) $(inj) $(label) $(ra) $(dec) $(a) $(b) $(H) $(L) $(V) $(POL:free) $(SKY:0)
 accounting_group      = ligo.dev.o4.cbc.grb.cohptfoffline
 accounting_group_user = daniel.sentenac
 request_cpus          = 4
