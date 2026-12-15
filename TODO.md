@@ -59,7 +59,7 @@ Two cases, by what the EM pipeline gives, since it sets the window:
 | Significance | off-source trials | time slides, p-value of the window |
 | EM priors in the search | distance, inclination, chirp mass | distance, inclination, chirp mass |
 | Runs so far | A (6 s, three detectors, priors), H (GW170817, pairs; one detector alone 2026-12-07) | B, G (no EM prior, chirp mass 1.0 to 1.5) |
-| Missing | injections with one detector alone against the network; the slides analysis in the same windows to compare | B and G with the EM priors |
+| Missing | done 2026-12-07 to 2026-12-15 (first campaign below) | B and G with the EM priors |
 
 Gating in a window of seconds (2026-12-07): over the whole window, the merger included. The search
 rejected a candidate whose time falls inside a gate (`gate_veto`, made for the long windows of block B);
@@ -127,7 +127,14 @@ within 7°, circular polarisation, same 960 injections, `runs_limit_gbm/` on CIT
 goes up with the number of positions (loudest trial 6.99 to 7.35; 11 positions for H1L1, 192 for
 H1L1V1). No trend with the displacement. 1414 core-hours.
 
-Left for the seconds case: the slides analysis in the same windows, the "found" criterion (the two give
+Without the merger time (2026-12-15, the same 960 injections in a sub-segment of 1024 s with 200 slides,
+`runs_limit_slides/` on CIT, 1533 core-hours): 246 found at p <= 0.01 for 356 in the window of seconds,
+half as many for the pairs with Virgo. Most of the loss is the signal in its own slides (no two-detector
+requirement: a signal loud in one detector is in every slide); against the slides of the noise alone,
+335, with a threshold 0.4 higher (7.88 for 7.45). To settle for the hours case: how a signal seen by one
+detector gets a background (requirement in the slides only, or slides of the neighbouring sub-segments).
+
+Left for the seconds case: the "found" criterion (the two give
 different answers for the distance), the GBM position without the inclination prior.
 
 **Use case, another section of the paper (asked 2026-12-07):** the pipeline applied to the past O4 run

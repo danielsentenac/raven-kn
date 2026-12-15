@@ -317,8 +317,48 @@ detectors or more (`runs_limit_gbm/` on CIT, `results/s_limit_gbm_report.md`).
 - Not run: the same position error without the inclination prior, and a larger error (a radius of 15°
   holds more than 99 % of an error of 7° at 68 %; many GBM positions are worse).
 
-Not done: the comparison with the
-slides analysis in the same windows; a source nearer than the limit, where a distance prior separates it
+### Without the merger time: the same injections with time slides (2026-12-15)
+
+What does the time to seconds buy? The same 960 injections (two detectors or more, no prior) searched as
+in the case of hours: a sub-segment of 1024 s around the merger, 200 time slides, no off-source trial,
+candidates inside a gate rejected; the rest as in the window of seconds (same templates, free
+polarisation, no two-detector requirement). Found: the loudest candidate of the sub-segment within 0.1 s
+of the merger and a p-value from the slides of at most 0.01, that is at most one slide of 200 as loud
+(`s_limit.py slides`, `runs_limit_slides/` on CIT, 1533 core-hours, `results/s_limit_slides_report.md`).
+
+| Detectors | seconds, no trial louder | seconds, at most one louder | 1024 s, its own slides | 1024 s, slides of the noise alone | half found: seconds | its own slides | noise alone |
+|---|---|---|---|---|---|---|---|
+| H1L1 | 79 | 103 | 69 | 79 | 8.1 | 8.3 | 8.0 |
+| H1V1 | 88 | 108 | 48 | 89 | 7.8 | 9.3 | 7.8 |
+| L1V1 | 103 | 112 | 54 | 92 | 7.6 | 9.1 | 7.9 |
+| H1L1V1 | 86 | 113 | 75 | 75 | 7.8 | 8.1 | 8.1 |
+| all (960) | 356 | 436 | 246 | 335 | 7.8 | 8.7 | 7.9 |
+
+- **As the search is, a third fewer: 246 for 356** (141 found in seconds and not here, 31 the reverse),
+  and half as many with a pair that has Virgo (H1V1 48 for 88, L1V1 54 for 103).
+- **Most of that loss is the signal in its own slides, not the length.** Without the two-detector
+  requirement a signal loud in one detector is as loud in every slide: the second loudest slide of an
+  injection at its merger time is 8.66 for H1V1 (median) where the noise gives 7.77. The search removes a
+  candidate from its slides only when a second detector sees it: 3 of 109 for H1V1, 2 of 115 for L1V1, 26
+  of 102 for H1L1, and the count does not change (246). This is what block G showed for one-detector
+  glitches, here for signals.
+- **Against the slides of the noise alone the length costs little in number: 335.** Slides of the noise:
+  those of the weakest injection of the same site and configuration (SNR 4.0 to 6.4). 335 is below the 356
+  of "no trial louder" and well below the 436 of "at most one louder", the criterion nearest in kind (one
+  louder allowed, here of 200). Of the 356, 296 are found by both, 60 in seconds alone, 39 here alone:
+  the sites where one glitch among 100 off-source trials hides every signal are found with the slides.
+- **The threshold goes up by 0.4**: 7.45 in 6 s (loudest of 100 trials, median), 7.88 in 1024 s (second
+  loudest of 200 slides; 7.82 for the noise alone), some 5 % in distance. Smaller than the 170 times more
+  time would suggest: the tail of the background is steep.
+- **The loudest candidate is no longer the signal**: at the merger time for 435 of 960, for 593 in 6 s. The
+  others have a noise candidate elsewhere in the 1024 s, of 7.2 to 7.4 (median by configuration). The statistic of a
+  signal is the same (0.995, 434).
+- 1024 s is one sub-segment. A window of hours has many: block B gives 8.4 to 8.5 for p <= 0.01
+  whatever the length, against 7.9 here.
+- To settle for the case of hours: the two-detector requirement in the slides only, or the slides of a
+  sub-segment taken from its neighbours, so that a signal seen by one detector can be significant.
+
+Not done: a source nearer than the limit, where a distance prior separates it
 from noise; BH-NS.
 
 ## Block A bis: parameter estimation with and without the EM priors

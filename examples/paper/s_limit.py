@@ -205,6 +205,31 @@ def cmd_grb(ref: Path, out: Path):
     print(len(plan), "injections,", len(rows), "jobs,", sum(", bg, " in r for r in rows), "of them backgrounds")
 
 
+SLIDES_HALF_S = 512.0                           # the sub-segment of the slides run: 1024 s around the merger
+
+
+def cmd_slides(ref: Path, out: Path):
+    """Plan and queue of the slides run: the same injections, two detectors or more, each searched in a
+    sub-segment of 1024 s around its merger as in a window of hours (200 time slides, no off-source trial)."""
+    out.mkdir(parents=True, exist_ok=True)
+    multi = [c for c in CONFIGS if len(_ifos(c)) > 1]
+    plan = [{**p, "slides": True} for p in json.loads((ref / "plan.json").read_text()) if p["config"] in multi]
+    (out / "plan.json").write_text(json.dumps(plan, indent=1))
+    for f in ("site_ref.json", "sites.json"):
+        (out / f).write_text((ref / f).read_text())
+    gps = {s["id"]: s["gps"] for s in json.loads((ref / "sites.json").read_text())}
+    dets = {"+".join(_ifos(c)) for c in multi}
+    rows = []
+    for ln in (ref / "queue.txt").read_text().splitlines():         # the injection files stay in ref
+        f = ln.split(", ")
+        if f[1] == "inj" and f[2] in dets:
+            f[1], f[8], f[9] = "sl", f"{gps[f[0]] - SLIDES_HALF_S:.1f}", f"{gps[f[0]] + SLIDES_HALF_S:.1f}"
+            rows.append(", ".join(f))
+            (out / f[0]).mkdir(exist_ok=True)
+    (out / "queue.txt").write_text("\n".join(rows) + "\n")
+    print(len(plan), "injections,", len(rows), "jobs")
+
+
 GBM_R68_DEG, GBM_RADIUS_DEG = 7.0, 15.0         # error of the position (68 % within), radius searched
 
 
@@ -306,8 +331,130 @@ def _half(x, y):
     return float(a) if SNR_RANGE[0] - 1 < a < SNR_RANGE[1] + 2 else None
 
 
+def _p_slides(stat, bkg):
+    return (sum(b >= stat for b in bkg) + 1) / (len(bkg) + 1)
+
+
+def cmd_collect_slides(out: Path, plan: list, ref: list | None):
+    """The slides run: found if the loudest candidate of the sub-segment is within 0.1 s of the merger and
+    its p-value from the time slides is at most 0.01; with the slides as they are (the injection in its own
+    background) and with the candidate removed from them."""
+    rows, missing = [], 0
+    for p in plan:
+        res = _load(out / p["site"] / f"inj_{p['injection']}_targeted_result.json")
+        if not res or not res["subsegments"] or not res["subsegments"][0].get("background"):
+            missing += 1
+            continue
+        s = res["subsegments"][0]
+        rem, raw = s["background"], s.get("background_unremoved") or s["background"]
+        at_time = abs(s["loudest_gps"] - p["gps"]) < 0.1
+        rows.append({**{k: p[k] for k in ("site", "config", "injection", "on_axis", "kilonova", "mass1", "mass2",
+                                          "distance_mpc", "inclination")},
+                     "snr": p["optimal_snr"]["config"], "snr_ifo": {i: p["optimal_snr"][i] for i in IFOS},
+                     "statistic": s["loudest_rho_net"], "at_time": at_time, "n_slides": len(raw),
+                     "p_slides": _p_slides(s["loudest_rho_net"], raw), "p_removed": _p_slides(s["loudest_rho_net"], rem),
+                     "loudest_slide": max(raw), "second_slide": sorted(raw)[-2],
+                     "loudest_slide_removed": max(rem), "second_slide_removed": sorted(rem)[-2],
+                     "removed": bool(s.get("background_unremoved")),
+                     "found": bool(at_time and _p_slides(s["loudest_rho_net"], raw) <= 0.01),
+                     "found_removed": bool(at_time and _p_slides(s["loudest_rho_net"], rem) <= 0.01),
+                     "found_05": bool(at_time and _p_slides(s["loudest_rho_net"], raw) <= 0.05)})
+    # A signal loud in one detector is in its own slides (no two-detector requirement). The slides of the
+    # weakest injection of the same site and configuration are those of the noise alone, to SNR 4 to 5.
+    weakest = {}
+    for r in rows:
+        k = (r["site"], r["config"])
+        if k not in weakest or r["snr"] < weakest[k]["snr"]:
+            weakest[k] = r
+    for r in rows:
+        w = weakest[(r["site"], r["config"])]
+        r["second_slide_noise"], r["snr_noise"] = w["second_slide"], w["snr"]
+        r["found_noise"] = bool(r["at_time"] and r["statistic"] > w["second_slide"])
+    (out / "results.json").write_text(json.dumps(rows, indent=1))
+    bins = ((4, 5), (5, 6), (6, 7), (7, 8), (8, 9), (9, 10))
+    multi = [c for c in CONFIGS if len(_ifos(c)) > 1]
+    fmt = lambda v: "-" if v is None else f"{v:.1f}"
+    t = ["# The same injections without the merger time: a sub-segment of 1024 s and its time slides", "",
+         f"{len(rows)} injections with results, {missing} missing. Found: the loudest candidate of the "
+         "sub-segment within 0.1 s of the merger and a p-value from its time slides of at most 0.01 (at most one "
+         "slide of 200 as loud), the slides as they are. The SNR is the optimal SNR in the detectors searched.", "",
+         "| Detectors | " + " | ".join(f"{a} to {b}" for a, b in bins) + " | all | SNR at which half are found | "
+         "second loudest slide, median (range) | number of slides |", "|---|" + "---|" * (len(bins) + 4)]
+    for c in multi:
+        rs = [r for r in rows if r["config"] == c]
+        if not rs:
+            continue
+        sec = [r["second_slide"] for r in rs]
+        t.append(f"| {c} | " + " | ".join(
+            f"{sum(r['found'] for r in rs if a <= r['snr'] < b)}/{sum(1 for r in rs if a <= r['snr'] < b)}"
+            for a, b in bins) + f" | {sum(r['found'] for r in rs)}/{len(rs)} | "
+            f"{fmt(_half([r['snr'] for r in rs], [r['found'] for r in rs]))} | {np.median(sec):.2f} "
+            f"({min(sec):.2f} to {max(sec):.2f}) | {min(r['n_slides'] for r in rs)} to {max(r['n_slides'] for r in rs)} |")
+    t += ["", "## Other definitions of found", "",
+          "| Detectors | n | candidate at the merger time | p at most 0.01 | p at most 0.05 | p at most 0.01, candidate "
+          "removed from its slides | removed, of those at the merger time | half found, p at most 0.05 | half found, removed |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    for c in multi + ["all"]:
+        rs = [r for r in rows if c in (r["config"], "all")]
+        if not rs:
+            continue
+        at = [r for r in rs if r["at_time"]]
+        t.append(f"| {c} | {len(rs)} | {len(at)} | {sum(r['found'] for r in rs)} | {sum(r['found_05'] for r in rs)} | "
+                 f"{sum(r['found_removed'] for r in rs)} | {sum(r['removed'] for r in at)}/{len(at)} | "
+                 f"{fmt(_half([r['snr'] for r in rs], [r['found_05'] for r in rs]))} | "
+                 f"{fmt(_half([r['snr'] for r in rs], [r['found_removed'] for r in rs]))} |")
+    t += ["", "## The signal in its own slides", "",
+          "Without the two-detector requirement a signal loud in one detector is as loud in every slide. Slides of the "
+          "noise alone: those of the weakest injection of the same site and configuration (optimal SNR "
+          f"{min(r['snr_noise'] for r in rows):.1f} to {max(r['snr_noise'] for r in rows):.1f}). Found against them: "
+          "candidate at the merger time and above their second loudest.", "",
+          "| Detectors | n | found, its own slides | found, slides of the noise alone | second loudest slide, its own, "
+          "injections at the merger time (median) | of the noise alone | half found, its own | half found, noise alone |",
+          "|---|---|---|---|---|---|---|---|"]
+    for c in multi + ["all"]:
+        rs = [r for r in rows if c in (r["config"], "all")]
+        at = [r for r in rs if r["at_time"]]
+        if not at:
+            continue
+        t.append(f"| {c} | {len(rs)} | {sum(r['found'] for r in rs)} | {sum(r['found_noise'] for r in rs)} | "
+                 f"{np.median([r['second_slide'] for r in at]):.2f} | {np.median([r['second_slide_noise'] for r in at]):.2f} | "
+                 f"{fmt(_half([r['snr'] for r in rs], [r['found'] for r in rs]))} | "
+                 f"{fmt(_half([r['snr'] for r in rs], [r['found_noise'] for r in rs]))} |")
+    for refdir in ref or []:
+        old = {(r["site"], r["injection"]): r for r in json.loads((Path(refdir) / "results.json").read_text())}
+        pairs = [(old[k], r) for r in rows if (k := (r["site"], r["injection"])) in old]
+        t += ["", f"## Against the window of seconds ({refdir}), injection by injection", "",
+              "The same injections: in the window of 6 s with its 100 off-source trials (found: no trial louder, "
+              "p = 1/101; or at most one louder), and here. Threshold: the statistic a candidate has to exceed, "
+              "median over the injections.", "",
+              "| Detectors | n | seconds, none louder | seconds, at most one louder | slides of the noise alone | slides, p at most 0.01 | "
+              "found in seconds (none louder) and not here | the reverse | threshold, seconds (loudest trial) | "
+              "threshold, slides (second loudest slide) | half found, seconds | half found, slides |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+        for c in multi + ["all"]:
+            ps = [(o, n) for o, n in pairs if c in (n["config"], "all")]
+            if not ps:
+                continue
+            t.append(f"| {c} | {len(ps)} | {sum(o['found'] for o, _ in ps)} | {sum(o['found_2'] for o, _ in ps)} | "
+                     f"{sum(n['found_noise'] for _, n in ps)} | "
+                     f"{sum(n['found'] for _, n in ps)} | {sum(o['found'] and not n['found'] for o, n in ps)} | "
+                     f"{sum(n['found'] and not o['found'] for o, n in ps)} | "
+                     f"{np.median([o['loudest_offsource'] for o, _ in ps]):.2f} | "
+                     f"{np.median([n['second_slide'] for _, n in ps]):.2f} | "
+                     f"{fmt(_half([o['snr'] for o, _ in ps], [o['found'] for o, _ in ps]))} | "
+                     f"{fmt(_half([n['snr'] for _, n in ps], [n['found'] for _, n in ps]))} |")
+        both = [n["statistic"] / o["statistic"] for o, n in pairs if o["at_time"] and n["at_time"]]
+        t += ["", f"Candidate at the merger time: {sum(o['at_time'] for o, _ in pairs)} in the window of seconds, "
+              f"{sum(n['at_time'] for _, n in pairs)} here. Statistic of those at the merger time in both, this run over "
+              f"the window of seconds (median): {np.median(both):.3f} ({len(both)})." if both else ""]
+    (out / "report.md").write_text("\n".join(t) + "\n")
+    print("\n".join(t))
+
+
 def cmd_collect(out: Path, seed: int, ref: list | None = None):
     plan = json.loads((out / "plan.json").read_text())
+    if plan and plan[0].get("slides"):
+        return cmd_collect_slides(out, plan, ref)
     refs = json.loads((out / "site_ref.json").read_text())
     rows, missing = [], 0
     for p in plan:
@@ -448,11 +595,11 @@ def _compare(rows: list, ref_rows: list, name: str) -> list:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["sites", "plan", "collect", "grb", "dist", "gbm"])
+    ap.add_argument("cmd", choices=["sites", "plan", "collect", "grb", "dist", "gbm", "slides"])
     ap.add_argument("--b", type=Path, default=Path("runs_b"), help="the directory of block B (frames, manifests)")
     ap.add_argument("--out", type=Path, default=Path("runs_limit"))
     ap.add_argument("--ref", type=Path, nargs="+", default=None,
-                    help="grb, dist, gbm: the run without prior; collect: the runs to compare with, injection by "
+                    help="grb, dist, gbm, slides: the run without prior; collect: the runs to compare with, injection by "
                          "injection (of two that have an injection, the last given)")
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--seed", type=int, default=1)
@@ -464,6 +611,8 @@ def main():
         cmd_plan(args.b, args.out, args.seed, args.workers)
     elif args.cmd == "grb":
         cmd_grb(args.ref[0], args.out)
+    elif args.cmd == "slides":
+        cmd_slides(args.ref[0], args.out)
     elif args.cmd == "gbm":
         cmd_gbm(args.ref[0], args.out, args.seed)
     elif args.cmd == "dist":
