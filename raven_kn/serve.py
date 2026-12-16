@@ -99,6 +99,14 @@ def _mjd_iso(mjd: float) -> str:
     return iso(datetime(1858, 11, 17, tzinfo=timezone.utc) + timedelta(days=float(mjd)))
 
 
+def followup_of(followups: list[dict], optical: str) -> Optional[dict]:
+    """The follow-up an optical transient belongs to, among ``followups``. Its
+    ``optical`` names only the first optical transient of the follow-up: the
+    others (several attached to one GRB) are found among its members."""
+    return next((f for f in followups if any(m.get("type") == "optical" and m.get("id") == optical
+                                             for m in f.get("members") or [])), None)
+
+
 def _after_days(t: Optional[str], days: float) -> Optional[str]:
     """``t`` (ISO) plus ``days``, ISO; None when ``t`` is missing or unreadable."""
     from datetime import timedelta
@@ -292,7 +300,7 @@ class Store:
         if not c:
             return None
         try:
-            f = next((f for f in self._public_followups() if f.get("optical") == name), None)
+            f = followup_of(self._public_followups(), name)
             return bhtom.advise(c, decision if decision is not None else self.decision(name), f)
         except Exception:
             log.exception("%s: no BHTOM advice", name)
@@ -933,7 +941,7 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
                     return self._json({"service": "raven-kn", "error": "your BHTOM token is required to send a "
                                        "transient to BHTOM (header X-BHTOM-Token)"}, 403)
                 try:
-                    f = next((f for f in store.followups(False) if f.get("optical") == p[2]), None)
+                    f = followup_of(store.followups(False), p[2])
                     adv = store.bhtom_advice(p[2]) or {}
                     rec = bhtom.send(store, p[2], by="person", reasons=list((f or {}).get("reasons") or []),
                                      importance=adv.get("importance"), cadence=adv.get("cadence"),

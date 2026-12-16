@@ -279,3 +279,13 @@ def test_message_says_what_is_known_and_what_is_missing():
     assert "no photometry held by the pipeline" in nothing and "any detection with its magnitude" in nothing
     assert len(bhtom.message({**one, "name": "x" * 3000})) == bhtom.MESSAGE_MAX
     assert bhtom.advise(one, None, None)["message"] == bhtom.message(one, None, None)
+
+
+def test_followup_of_any_optical_transient_of_it():
+    from raven_kn.serve import followup_of
+    grb = {"optical": "ZTF-A", "time": "2026-12-08T16:22:00Z",
+           "members": [{"type": "grb", "id": "818439723"}, {"type": "optical", "id": "ZTF-A"},
+                       {"type": "optical", "id": "ZTF-B"}]}                    # two attached to one GRB
+    alone = {"optical": "ZTF-C", "members": [{"type": "optical", "id": "ZTF-C"}]}
+    assert followup_of([alone, grb], "ZTF-B") is grb                          # not only the first one
+    assert followup_of([alone, grb], "ZTF-C") is alone and followup_of([grb], "nothing") is None
