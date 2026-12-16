@@ -436,6 +436,7 @@ def refresh(root: str | Path, name: str, max_age_h: Optional[float] = None,
         log.warning("%s: BHTOM photometry not read (%s)", name, type(e).__name__)
         rec["photometry_note"] = _reason(e)
     rec["photometry_time"] = iso(utcnow())
+    rec["url"] = str(rec.get("url") or "").replace(" ", "%20")       # records written before the address was encoded
     return _keep(root, rec)
 
 
