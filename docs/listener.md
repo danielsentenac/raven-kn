@@ -182,7 +182,13 @@ raven-kn brokers GRB261114A-OT --store kn_store/ --radius 5
 [BHTOM](https://bhtom.space), a network of telescopes that share a list of targets and calibrate what
 they observe. BHTOM is first asked for a target within 3 arcsec: one already there is adopted, not
 created twice. A transient is sent once, with its name, position, date of first detection, an importance
-(9 of 10), a cadence (1) and the reasons that make it a candidate as the public sees them. What BHTOM
+(8 of 10; 10 with a GW alert), a cadence (1; a quarter with a GW alert) and the reasons that make it a
+candidate as the public sees them. The service gives with each transient an advice on sending it
+(`bhtom_advice`, shown beside the button): bright enough (20.5) and recent (5 days) at its last detection,
+not classified as something else, within reach of a GW search, and a reason to follow it (a GW alert
+likely to involve a neutron star, a GRB or neutrino attached by a rule holding less than 1 % of the sky,
+a GRB redshift within reach, the kilonova test passed or a first sign of it). It is advice: a person
+sends what they judge worth it, and the automatic sending does not use it yet. What BHTOM
 observes is read back every 6 hours and given by `/api/optical/<name>` (`bhtom`); it enters the
 photometry of the transient only when a person accepts it. The interface was read in the BHTOM
 documentation on 2026-12-15 and has not been tried against the live service.

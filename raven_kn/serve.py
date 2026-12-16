@@ -266,6 +266,28 @@ class Store:
             rec["photometry"] = bhtom.reported(self.root, c)
         return rec
 
+    def _public_followups(self) -> list[dict]:
+        """The follow-ups as the public sees them, computed at most every 10 s
+        (asked once per optical transient at a sync of the application)."""
+        import time
+        at, fu = getattr(self, "_fu_cache", (0.0, None))
+        if fu is None or time.monotonic() - at > 10:
+            fu = self.followups(False)
+            self._fu_cache = (time.monotonic(), fu)
+        return fu
+
+    def bhtom_advice(self, name: str, cand: Optional[dict] = None, decision: Optional[dict] = None) -> Optional[dict]:
+        from . import bhtom
+        c = cand or self.optical(name)
+        if not c:
+            return None
+        try:
+            f = next((f for f in self._public_followups() if f.get("optical") == name), None)
+            return bhtom.advise(c, decision if decision is not None else self.decision(name), f)
+        except Exception:
+            log.exception("%s: no BHTOM advice", name)
+            return None
+
     def decision(self, name: str) -> Optional[dict]:
         return _load(self.root / "assess" / f"{name.replace(' ', '_')}_decision.json")
 
@@ -448,6 +470,8 @@ class Store:
                 "brokers": _load(self.root / "brokers" / f"{_safe(name)}.json"),
                 # sent to the BHTOM network, and the photometry it gave back (raven_kn.bhtom), None: not sent
                 "bhtom": self.bhtom(name, c),
+                # whether it is worth sending there, check by check (raven_kn.bhtom.advise): advice only
+                "bhtom_advice": self.bhtom_advice(name, c, d),
                 # targeted searches asked for from the application, with what became of them
                 "launches": launches(self.root, name),
                 "runs": runs, "hidden_runs": hidden, "steps": self.steps(name, allow_lvk, c),
@@ -884,7 +908,9 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
                                        "transient to BHTOM (header X-BHTOM-Token)"}, 403)
                 try:
                     f = next((f for f in store.followups(False) if f.get("optical") == p[2]), None)
+                    adv = store.bhtom_advice(p[2]) or {}
                     rec = bhtom.send(store, p[2], by="person", reasons=list((f or {}).get("reasons") or []),
+                                     importance=adv.get("importance"), cadence=adv.get("cadence"),
                                      connector=bhtom.BHTOMConnector(token=mine),
                                      journal=Journal.for_store(store.root, "serve"))
                 except ValueError as e:

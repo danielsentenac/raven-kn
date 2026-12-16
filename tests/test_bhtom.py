@@ -163,8 +163,63 @@ def test_service_sends_on_request_and_shows_the_record(tmp_path, monkeypatch):
         code, out = ask("/api/optical/AT2026abc/bhtom", "POST", mine="secret")
         assert code == 200 and out["bhtom"]["status"] == "created" and out["bhtom"]["by"] == "person"
         assert used == ["wrong", "secret", "secret"]                               # the sender's token, not the machine's
-        assert ask("/api/optical/AT2026abc")[1]["bhtom"]["target"] == "AT2026abc"
+        detail = ask("/api/optical/AT2026abc")[1]
+        assert detail["bhtom"]["target"] == "AT2026abc"
+        assert detail["bhtom_advice"]["send"] is False and len(detail["bhtom_advice"]["checks"]) == 5
         assert "secret" not in "".join(p.read_text() for p in tmp_path.rglob("*") if p.is_file())
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_advice_check_by_check():
+    from datetime import datetime, timezone
+    now = datetime(2025, 11, 22, 12, tzinfo=timezone.utc)                    # a day after MJD 61000.5
+    kn = {"name": "AT1", "photometry": [{"mjd": 61000.5, "mag": 18.2, "upper_limit": False},
+                                        {"mjd": 61001.4, "mag": 22.0, "upper_limit": True}]}
+    a = bhtom.advise(kn, None, None, now)
+    assert not a["send"] and [c["key"] for c in a["checks"] if not c["ok"]] == ["reason"]
+    assert a["summary"] == "Not advised: not linked to anything."
+    fading = {"kilonova_evidence": {"confirmed": False, "max_decline_mag_per_day": 0.7}}
+    a = bhtom.advise(kn, fading, None, now)
+    assert a["send"] and "fades by 0.70 mag/day" in a["summary"] and (a["importance"], a["cadence"]) == (8.0, 1.0)
+    gw = {"members": [{"type": "gw", "name": "S250101a", "classification": {"BNS": 0.9}}]}
+    a = bhtom.advise(kn, None, gw, now)
+    assert a["send"] and "S250101a" in a["summary"] and (a["importance"], a["cadence"]) == (10.0, 0.25)
+    wide = {"members": [{"type": "optical", "attached": [{"to": "grb:1", "sky_fraction": 0.2}]}]}
+    near = {"members": [{"type": "optical", "attached": [{"to": "grb:1", "sky_fraction": 0.0001}]}]}
+    assert not bhtom.advise(kn, None, wide, now)["send"] and bhtom.advise(kn, None, near, now)["send"]
+    # each of the other conditions alone stops it
+    faint = {**kn, "photometry": [{"mjd": 61000.5, "mag": 21.3, "upper_limit": False}]}
+    old = datetime(2025, 12, 1, tzinfo=timezone.utc)
+    for case, key in ((bhtom.advise(faint, fading, None, now), "bright"), (bhtom.advise(kn, fading, None, old), "recent"),
+                      (bhtom.advise({**kn, "classification": "SN Ia"}, fading, None, now), "class"),
+                      (bhtom.advise(kn, fading, {"too_far": True}, now), "reach"),
+                      (bhtom.advise(kn, {**fading, "detectability": {"worth_search": False}}, None, now), "reach")):
+        assert not case["send"] and [c["key"] for c in case["checks"] if not c["ok"]] == [key]
+    assert bhtom.advise({**kn, "classification": "Kilonova"}, fading, None, now)["send"]
+    assert [c["key"] for c in bhtom.advise({"name": "x"}, None, None, now)["checks"] if not c["ok"]] == ["bright", "recent", "reason"]
+
+
+def test_a_target_bhtom_already_follows_is_found_without_sending(tmp_path):
+    store = store_with(tmp_path)
+    nothing, there = Session(), Session(there=["Gaia26xyz"], photometry="61001.25;18.90;0.04;ROAD;GaiaSP/r;someone\n")
+    rec = bhtom.look(store, "AT2026abc", connector=con(nothing))
+    assert rec["status"] == "none" and rec["looked"] and [c[0] for c in nothing.calls] == ["getTargetList"]
+    bhtom.look(store, "AT2026abc", max_age_h=6, connector=con(nothing))
+    assert len(nothing.calls) == 1                                          # asked a moment ago
+    rec = bhtom.look(store, "AT2026abc", connector=con(there))              # somebody added it meanwhile
+    assert rec["status"] == "adopted" and rec["by"] == "found" and rec["target"] == "Gaia26xyz"
+    assert [c[0] for c in there.calls] == ["getTargetList"]                 # nothing created
+    assert len(bhtom.refresh(tmp_path, "AT2026abc", connector=con(there))["photometry"]) == 1
+    bhtom.look(store, "AT2026abc", connector=con(there))
+    assert sum(c[0] == "getTargetList" for c in there.calls) == 1           # found: not asked again
+    assert bhtom.send(store, "AT2026abc", connector=con(there))["by"] == "found"     # and not sent on top
+
+
+def test_looked_at_and_none_found_can_still_be_sent(tmp_path):
+    store, s = store_with(tmp_path), Session()
+    bhtom.look(store, "AT2026abc", connector=con(s))
+    rec = bhtom.send(store, "AT2026abc", connector=con(s))
+    assert rec["status"] == "created" and rec["looked"]
+    assert bhtom.look(store, "AT2026abc", connector=con(Session(fail=True)))["status"] == "created"

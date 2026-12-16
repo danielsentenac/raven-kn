@@ -11,6 +11,10 @@ of ``BHTOM-Team/bhtom2``); it has not been tried against the live service.
   date, importance, cadence, a description). BHTOM is asked first for a
   target at that position (``/targets/getTargetList/``, cone search): one
   already there is adopted, not created twice. A transient is sent once.
+* **Look** (:func:`look`): BHTOM may already follow the object, asked by
+  somebody else. For the optical transient of every candidate the service
+  asks BHTOM, every 6 hours, for a target at its position; one found is
+  adopted without anything being sent, and read back like the others.
 * **Read back** (:func:`refresh`): the photometry BHTOM has for the target
   (``/targets/download-photometry/``: MJD, magnitude, error, facility, filter,
   observer). It is kept beside the transient as *reported* photometry;
@@ -60,7 +64,7 @@ from .journal import _safe, _write_atomic, iso, journal_of, parse_iso, utcnow
 log = logging.getLogger("raven_kn.bhtom")
 
 URL = "https://bh-tom2.astrouw.edu.pl"
-IMPORTANCE = 9.0                 # of 10
+IMPORTANCE = 8.0                 # of 10; 10 with a GW alert (advise)
 CADENCE = 1.0                    # as BHTOM counts it (days in its pages; not checked on the live service)
 CLASSIFICATION = "Unknown"       # BHTOM has no kilonova class: it is said in the description
 RADIUS_ARCSEC = 3.0              # a BHTOM target nearer than this is the same object
@@ -171,6 +175,93 @@ def band_of(flt: str) -> str:
 
 
 # --------------------------------------------------------------------------
+# Whether to send: the advice shown beside the button
+# --------------------------------------------------------------------------
+
+MAX_MAG = 20.5                   # fainter than this at its last detection: out of reach of most BHTOM telescopes
+MAX_AGE_D = 5.0                  # days since the last detection: a kilonova has faded
+MAX_SKY_FRACTION = 0.01          # a link by position and time means something below this part of the sky
+MIN_RATE = 0.3                   # mag/day of fading or reddening: a first sign, before the test is passed
+
+
+def advise(kn: dict, decision: Optional[dict], followup: Optional[dict], now: Optional[datetime] = None) -> dict:
+    """Whether the optical transient ``kn`` (its dictionary) is worth sending
+    to BHTOM. Advice only: a person may send whatever the answer.
+
+    Send when all hold: (1) bright enough at its last detection
+    (:data:`MAX_MAG`); (2) recent (:data:`MAX_AGE_D`); (3) not classified as
+    something else than a kilonova; (4) not beyond the reach of a GW search;
+    (5) a reason to care: a GW alert likely to involve a neutron star in its
+    follow-up, a GRB or a neutrino attached by a rule that holds less than
+    :data:`MAX_SKY_FRACTION` of the sky, a GRB redshift within reach, the
+    kilonova test passed, or a first sign of it (fading or reddening of
+    :data:`MIN_RATE` mag/day). ``followup``: that of the public scope.
+
+    Returns ``{"send", "summary", "checks": [{"key", "label", "ok",
+    "detail"}], "importance", "cadence"}``; the importance is 10 and the
+    cadence a quarter of the default with a GW alert."""
+    now = now or utcnow()
+    checks = []
+
+    def add(key, label, ok, detail):
+        checks.append({"key": key, "label": label, "ok": bool(ok), "detail": detail})
+    det = sorted((p for p in kn.get("photometry") or [] if not p.get("upper_limit")), key=lambda p: p["mjd"])
+    if det:
+        last = det[-1]
+        age = (now - (datetime(1858, 11, 17, tzinfo=timezone.utc) + timedelta(days=float(last["mjd"])))).total_seconds() / 86400
+        add("bright", "Bright enough", last["mag"] <= MAX_MAG,
+            f"{last['mag']:.1f} at its last detection (limit {MAX_MAG:g})")
+        add("recent", "Recent", age <= MAX_AGE_D, f"last detected {age:.1f} days ago (limit {MAX_AGE_D:g})")
+    else:
+        add("bright", "Bright enough", False, "no detection")
+        add("recent", "Recent", False, "no detection")
+    cls = (kn.get("classification") or "").strip()
+    add("class", "Not classified as something else", not cls or "kilonova" in cls.lower(),
+        f"classified {cls}" if cls else "no spectroscopic classification")
+    f = followup or {}
+    worth = ((decision or {}).get("detectability") or {}).get("worth_search")
+    far = bool(f.get("too_far")) or worth is False
+    add("reach", "Within reach of a GW search", not far,
+        ("its burst is too far" if f.get("too_far") else "the search decision says out of reach") if far
+        else ("the search decision says within reach" if worth else "no distance says otherwise"))
+    why, gw = [], False
+    for m in f.get("members") or []:
+        if m.get("type") == "gw" and not m.get("retracted"):
+            cl, pr = m.get("classification") or {}, m.get("properties") or {}
+            if float(cl.get("BNS") or 0) + float(cl.get("NSBH") or 0) >= 0.5 or float(pr.get("HasRemnant") or 0) >= 0.5:
+                gw = True
+                why.append(f"GW alert {m.get('name')} likely to involve a neutron star")
+        for a in m.get("attached") or []:
+            if a.get("sky_fraction") is not None and a["sky_fraction"] < MAX_SKY_FRACTION:
+                why.append(f"attached to {a.get('to', 'an alert').replace(':', ' ')} by a rule that holds "
+                           f"{41252.96 * a['sky_fraction']:.2g} deg2")
+        gate = (m.get("circulars") or {}).get("distance")
+        if m.get("type") == "grb" and gate and gate.get("within_reach"):
+            why.append("its GRB has a redshift within reach")
+    ev = (decision or {}).get("kilonova_evidence") or {}
+    if ev.get("confirmed"):
+        why.append("passes the kilonova test (" + ", ".join(ev.get("by") or []) + ")")
+    else:
+        for k, word in (("max_decline_mag_per_day", "fades"), ("max_reddening_mag_per_day", "reddens")):
+            if ev.get(k) is not None and ev[k] >= MIN_RATE:
+                why.append(f"{word} by {ev[k]:.2f} mag/day")
+    add("reason", "A reason to follow it", bool(why),
+        "; ".join(why) if why else "no GW alert likely to involve a neutron star, no close GRB or neutrino, "
+                                   "no sign of a kilonova in its light curve")
+    send = all(c["ok"] for c in checks)
+    no = [c["label"].lower() for c in checks if not c["ok"]]
+    cadence = _number("RAVEN_KN_BHTOM_CADENCE", CADENCE)
+    return {"send": send, "checks": checks,
+            "summary": "Worth sending: " + "; ".join(why) + "." if send else "Not advised: not " + ", not ".join(
+                {"bright enough": "bright enough", "recent": "recent",
+                 "not classified as something else": "unclassified",
+                 "within reach of a gw search": "within reach", "a reason to follow it": "linked to anything"}[n]
+                for n in no) + ".",
+            "importance": 10.0 if gw else _number("RAVEN_KN_BHTOM_IMPORTANCE", IMPORTANCE),
+            "cadence": cadence / 4 if gw else cadence}
+
+
+# --------------------------------------------------------------------------
 # Records
 # --------------------------------------------------------------------------
 
@@ -211,7 +302,8 @@ def describe(name: str, reasons: Optional[list[str]] = None) -> str:
 
 
 def send(store: Any, name: str, by: str = "person", reasons: Optional[list[str]] = None,
-         connector: Optional[BHTOMConnector] = None, journal: Any = None) -> dict:
+         connector: Optional[BHTOMConnector] = None, journal: Any = None,
+         importance: Optional[float] = None, cadence: Optional[float] = None) -> dict:
     """Make the optical transient ``name`` a BHTOM target, once. Returns its
     record: ``status`` ``created`` (a new target), ``adopted`` (BHTOM had one
     at the position: ``target`` is its name there) or ``error`` (with
@@ -227,10 +319,11 @@ def send(store: Any, name: str, by: str = "person", reasons: Optional[list[str]]
     det = sorted(p["mjd"] for p in kn.get("photometry") or [] if not p.get("upper_limit"))
     discovery = iso(datetime(1858, 11, 17, tzinfo=timezone.utc) + timedelta(days=det[0])) if det else None
     rec = {"optical": name, "target": name, "ra": kn["ra"], "dec": kn["dec"], "by": by, "time": iso(utcnow()),
-           "importance": _number("RAVEN_KN_BHTOM_IMPORTANCE", IMPORTANCE),
-           "cadence": _number("RAVEN_KN_BHTOM_CADENCE", CADENCE),
+           "importance": importance if importance is not None else _number("RAVEN_KN_BHTOM_IMPORTANCE", IMPORTANCE),
+           "cadence": cadence if cadence is not None else _number("RAVEN_KN_BHTOM_CADENCE", CADENCE),
            "description": describe(name, reasons), "discovery_date": discovery,
-           "url": f"{con.url}/targets/{name}/", "photometry": (old or {}).get("photometry") or []}
+           "url": f"{con.url}/targets/{name}/", "photometry": (old or {}).get("photometry") or [],
+           **({"looked": old["looked"]} if (old or {}).get("looked") else {})}
     try:
         there = con.find(kn["ra"], kn["dec"])
         if there:
@@ -252,6 +345,57 @@ def send(store: Any, name: str, by: str = "person", reasons: Optional[list[str]]
                               f"cadence {rec['cadence']:g} ({by})", optical=name, status=rec["status"],
                               by=by, target=rec["target"])
     return rec
+
+
+def look(store: Any, name: str, max_age_h: Optional[float] = None,
+         connector: Optional[BHTOMConnector] = None, journal: Any = None) -> Optional[dict]:
+    """Ask BHTOM whether it already follows something at the position of a
+    transient that nobody sent from here. A target found is adopted
+    (``status: "adopted"``, ``by: "found"``): its photometry is then read back
+    like that of a target we created. None found: ``status: "none"`` with the
+    time of the look, and it can still be sent. With ``max_age_h``, nothing is
+    asked if BHTOM was asked less than that ago. A call that fails changes
+    nothing."""
+    rec = stored(store.root, name)
+    if rec and rec.get("status") in ("created", "adopted"):
+        return rec
+    if rec and max_age_h is not None and rec.get("looked"):
+        if (utcnow() - parse_iso(rec["looked"])).total_seconds() / 3600 < max_age_h:
+            return rec
+    kn = _transient(store, name)
+    con = connector or BHTOMConnector()
+    try:
+        there = con.find(kn["ra"], kn["dec"])
+    except Exception as e:
+        log.warning("%s: BHTOM not asked for a target at its position (%s)", name, type(e).__name__)
+        return rec
+    now = iso(utcnow())
+    if not there:
+        return _keep(store.root, {**(rec or {"optical": name, "status": "none"}), "looked": now})
+    rec = _keep(store.root, {"optical": name, "target": there, "ra": kn["ra"], "dec": kn["dec"], "by": "found",
+                             "time": now, "looked": now, "status": "adopted", "url": f"{con.url}/targets/{there}/",
+                             "photometry": []})
+    (journal or journal_of(store)).log("bhtom", f"{name}: BHTOM already follows it as {there}", optical=name,
+                                       status="adopted", by="found", target=there)
+    return rec
+
+
+def look_all(store: Any, followups: list[dict], max_age_h: float = REFRESH_H, journal: Any = None) -> int:
+    """:func:`look` for the optical transient of every candidate, each at most
+    every ``max_age_h`` hours. Returns the number found there. Never raises."""
+    if not configured():
+        return 0
+    n = 0
+    for f in followups:
+        if not (f.get("candidate") and f.get("optical")):
+            continue
+        try:
+            before = (stored(store.root, f["optical"]) or {}).get("status")
+            after = look(store, f["optical"], max_age_h, journal=journal) or {}
+            n += after.get("status") == "adopted" and before != "adopted"
+        except Exception:
+            log.exception("%s: BHTOM not looked at", f.get("optical"))
+    return n
 
 
 def refresh(root: str | Path, name: str, max_age_h: Optional[float] = None,
