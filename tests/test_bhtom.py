@@ -161,6 +161,7 @@ def test_service_sends_on_request_and_shows_the_record(tmp_path, monkeypatch):
         monkeypatch.setenv("BHTOM_TOKEN", "secret")                         # the machine has one
         assert ask("/api/health")[1]["bhtom"] == {"configured": True, "automatic": False}
         monkeypatch.setattr(bhtom, "BHTOMConnector", connector)
+        state = ask("/api/optical")[1]["optical"][0]["bhtom_state"]            # what the BHTOM tab shows, in short
         code, out = ask("/api/optical/AT2026abc/bhtom", "POST")
         assert code == 403 and "your BHTOM token" in out["error"] and not used   # a reading token is not enough
         assert ask("/api/optical/AT2026abc/bhtom", "POST", mine="wrong")[0] == 403    # BHTOM refuses it
@@ -168,6 +169,7 @@ def test_service_sends_on_request_and_shows_the_record(tmp_path, monkeypatch):
         code, out = ask("/api/optical/AT2026abc/bhtom", "POST", mine="secret")
         assert code == 200 and out["bhtom"]["status"] == "created" and out["bhtom"]["by"] == "person"
         assert used == ["wrong", "secret", "secret"]                               # the sender's token, not the machine's
+        assert ask("/api/optical")[1]["optical"][0]["bhtom_state"] != state     # sent: the application reads the page again
         detail = ask("/api/optical/AT2026abc")[1]
         assert detail["bhtom"]["target"] == "AT2026abc"
         assert detail["bhtom_advice"]["send"] is False and len(detail["bhtom_advice"]["checks"]) == 5

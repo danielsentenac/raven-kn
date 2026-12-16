@@ -288,6 +288,19 @@ class Store:
             log.exception("%s: no BHTOM advice", name)
             return None
 
+    def bhtom_state(self, name: str, cand: Optional[dict] = None, decision: Optional[dict] = None) -> str:
+        """A short fingerprint of what the BHTOM tab of a transient shows (its
+        record and the advice on sending): these change with no journal entry (a
+        look at BHTOM, a transient no longer recent), so the application reads the
+        page again when it changes."""
+        import hashlib
+        rec = self.bhtom(name, cand) or {}
+        adv = self.bhtom_advice(name, cand, decision) or {}
+        key = [rec.get("status"), rec.get("target"), rec.get("url"), rec.get("photometry_time"),
+               len(rec.get("photometry") or []), adv.get("send"), adv.get("summary"),
+               adv.get("importance"), adv.get("cadence"), adv.get("message")]
+        return hashlib.sha1(json.dumps(key, default=str).encode()).hexdigest()[:12]
+
     def decision(self, name: str) -> Optional[dict]:
         return _load(self.root / "assess" / f"{name.replace(' ', '_')}_decision.json")
 
@@ -967,8 +980,13 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
                 ev, cur, more = read_events(store.root, q.get("cursor"), limit, allow_lvk=lvk)
                 return self._json({"events": ev, "cursor": cur, "more": more})
             if p == ["optical"]:
-                out = [store.optical_summary(n, lvk) for n in store.optical_names()]
-                return self._json({"optical": [c for c in out if c]})
+                out = []
+                for n in store.optical_names():
+                    c = store.optical_summary(n, lvk)
+                    if c:           # the application reads a page again when its BHTOM tab changes
+                        c["bhtom_state"] = store.bhtom_state(n)
+                        out.append(c)
+                return self._json({"optical": out})
             if len(p) == 2 and p[0] == "optical":
                 d = store.optical_detail(p[1], lvk)
                 return self._json(d) if d else self._json({"service": "raven-kn", "error": "not found"}, 404)
