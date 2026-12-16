@@ -178,6 +178,30 @@ raven-kn brokers --store kn_store/                 # all the transients of the s
 raven-kn brokers GRB261114A-OT --store kn_store/ --radius 5
 ```
 
+**BHTOM network** (`raven_kn/bhtom.py`): the optical transient of a candidate can be made a target of
+[BHTOM](https://bhtom.space), a network of telescopes that share a list of targets and calibrate what
+they observe. BHTOM is first asked for a target within 3 arcsec: one already there is adopted, not
+created twice. A transient is sent once, with its name, position, date of first detection, an importance
+(9 of 10), a cadence (1) and the reasons that make it a candidate as the public sees them. What BHTOM
+observes is read back every 6 hours and given by `/api/optical/<name>` (`bhtom`); it enters the
+photometry of the transient only when a person accepts it. The interface was read in the BHTOM
+documentation on 2026-12-15 and has not been tried against the live service.
+
+Who sends: a person who has a BHTOM account, with their own token, from the logbook application
+(`POST /api/optical/<name>/bhtom` with the header `X-BHTOM-Token`; the token is used for that call and
+never kept, and a reading token of the service alone sends nothing) or by hand; or the
+service itself with `RAVEN_KN_BHTOM_AUTO=1`, for every follow-up that becomes a candidate *after* the
+automatic sending is switched on (those already there are recorded in `<store>/bhtom/auto.json` and
+left to a person). Settings of the machine: `BHTOM_TOKEN` (the personal token of a BHTOM account;
+without it nothing is sent or read), `BHTOM_URL`, `RAVEN_KN_BHTOM_IMPORTANCE`, `RAVEN_KN_BHTOM_CADENCE`.
+BHTOM asks for an acknowledgement and to be contacted before its data are used in a publication.
+
+```bash
+raven-kn bhtom send AT2026abc --store kn_store/      # make it a BHTOM target
+raven-kn bhtom refresh AT2026abc --store kn_store/   # read the photometry BHTOM has
+raven-kn bhtom accept AT2026abc --store kn_store/    # copy it into the transient (survey "BHTOM <facility>")
+```
+
 **Reported photometry**: magnitudes written as `r = 19.95 +/- 0.06` or `r > 21.56` are extracted with the
 time found near them (a delay after the trigger in the same sentence or the three before, else a date)
 and kept with the circular as *reported, unverified*. They are given by `/api/optical/<name>`

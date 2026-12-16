@@ -255,6 +255,12 @@ def main(argv=None):
                     help="look up the host redshift/distance (NED, GLADE+) before matching")
     ad.add_argument("--use-combined-skymap", action="store_true")
 
+    bh = sub.add_parser("bhtom", help="BHTOM network ($BHTOM_TOKEN): make an optical transient of a store one "
+                                      "of its targets, read back the photometry it has, copy it into the transient")
+    bh.add_argument("action", choices=["send", "refresh", "show", "accept"])
+    bh.add_argument("name", help="name of the optical transient")
+    bh.add_argument("--store", required=True)
+
     br = sub.add_parser("brokers", help="what the alert brokers (Lasair, Fink, ALeRCE, ANTARES) have at the "
                                         "position of optical transients of a store ($LASAIR_TOKEN for Lasair)")
     br.add_argument("names", nargs="*", help="optical transients (default: all those of the store)")
@@ -415,6 +421,23 @@ def main(argv=None):
                 save_optical(kn, args.save)
                 res["saved"] = args.save
             print(json.dumps(res, indent=2))
+        return
+    if args.cmd == "bhtom":
+        from . import bhtom
+        from .listener import AlertStore
+        store = AlertStore(args.store, source="cli")
+        try:
+            if args.action == "send":
+                out = bhtom.send(store, args.name)
+            elif args.action == "refresh":
+                out = bhtom.refresh(store.root, args.name)
+            elif args.action == "accept":
+                out = bhtom.accept(store, args.name)
+            else:
+                out = bhtom.stored(store.root, args.name)
+        except (ValueError, RuntimeError) as e:
+            raise SystemExit(str(e))
+        print(json.dumps(out, indent=2))
         return
     if args.cmd == "brokers":
         from .brokers import crossmatch_transient

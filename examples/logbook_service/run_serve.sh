@@ -5,6 +5,9 @@
 #                                  RAVEN_KN_LVK_TOKEN=...  (also the runs on LVK data; optional)
 #                                  RAVEN_KN_VIRGO_SEARCH_TOKEN=...  (to start a targeted search on
 #                                                                    the Virgo site; optional)
+#                                  BHTOM_TOKEN=...  (BHTOM network: read back the photometry, and
+#                                                    with RAVEN_KN_BHTOM_AUTO=1 send the new
+#                                                    candidates by itself; optional)
 #                                  RAVEN_KN_HOST=0.0.0.0  RAVEN_KN_PORT=8765  (mode 600)
 set -a; . ~/.config/raven_kn_serve.env; set +a
 cd ~/raven-kn-run

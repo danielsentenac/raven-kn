@@ -1,0 +1,170 @@
+"""An optical transient sent to BHTOM once, by a person or by the service; its photometry read back."""
+import json
+
+from raven_kn import bhtom
+from raven_kn.connection import OpticalTransient, PhotometryPoint
+from raven_kn.listener import AlertStore
+
+
+class Answer:
+    def __init__(self, status=200, data=None, text=""):
+        self.status_code, self._data, self.text = status, data, text
+
+    def json(self):
+        return self._data
+
+
+class Session:
+    """A BHTOM that knows the targets of ``there`` and records what it is asked."""
+
+    def __init__(self, there=(), photometry="", fail=False):
+        self.there, self.text, self.fail, self.calls = list(there), photometry, fail, []
+
+    def post(self, url, json=None, timeout=None, headers=None):
+        assert headers["Authorization"] == "Token secret"
+        self.calls.append((url.rsplit("/", 2)[1], json))
+        if self.fail:
+            return Answer(500, text="server error")
+        if url.endswith("/getTargetList/"):
+            return Answer(data={"data": [{"name": n} for n in self.there]})
+        if url.endswith("/createTarget/"):
+            return Answer(data={"status": "ok"})
+        return Answer(text=self.text)
+
+
+def store_with(tmp_path, name="AT2026abc"):
+    store = AlertStore(tmp_path, source="t")
+    kn = OpticalTransient(name=name, ra=197.45, dec=-23.38, photometry=[
+        PhotometryPoint(mjd=61000.5, band="ps1::r", mag=18.2, mag_err=0.05, survey="ZTF"),
+        PhotometryPoint(mjd=61000.1, band="ps1::r", mag=20.5, upper_limit=True, survey="ZTF")])
+    store.save(kn)
+    return store
+
+
+def con(session):
+    return bhtom.BHTOMConnector(token="secret", url="https://bhtom.test", session=session)
+
+
+def test_sent_once_with_what_the_public_sees(tmp_path):
+    store, s = store_with(tmp_path), Session()
+    rec = bhtom.send(store, "AT2026abc", reasons=["optical transient confirmed as a kilonova (light curve)"],
+                     connector=con(s))
+    assert rec["status"] == "created" and rec["by"] == "person" and rec["target"] == "AT2026abc"
+    assert [c[0] for c in s.calls] == ["getTargetList", "createTarget"]
+    body = s.calls[1][1]
+    assert body["name"] == "AT2026abc" and body["ra"] == 197.45 and body["classification"] == "Unknown"
+    assert body["importance"] == bhtom.IMPORTANCE and body["cadence"] == bhtom.CADENCE
+    assert body["discovery_date"].startswith("2025-11-21T12:00")          # the first detection, not the limit
+    assert "Kilonova candidate" in body["description"] and "light curve" in body["description"]
+    assert "secret" not in json.dumps(bhtom.stored(tmp_path, "AT2026abc"))
+    again = bhtom.send(store, "AT2026abc", connector=con(s))
+    assert again["time"] == rec["time"] and len(s.calls) == 2              # not sent twice
+
+
+def test_a_target_already_there_is_adopted(tmp_path):
+    store, s = store_with(tmp_path), Session(there=["Gaia26xyz"])
+    rec = bhtom.send(store, "AT2026abc", connector=con(s))
+    assert rec["status"] == "adopted" and rec["target"] == "Gaia26xyz"
+    assert [c[0] for c in s.calls] == ["getTargetList"]
+
+
+def test_a_failure_is_recorded_and_can_be_sent_again(tmp_path):
+    store = store_with(tmp_path)
+    rec = bhtom.send(store, "AT2026abc", connector=con(Session(fail=True)))
+    assert rec["status"] == "error" and "500" in rec["note"]
+    assert bhtom.send(store, "AT2026abc", connector=con(Session()))["status"] == "created"
+
+
+def test_photometry_read_back_and_marked_once_in_the_transient(tmp_path):
+    store = store_with(tmp_path)
+    text = ("MJD;Magnitude;Error;Facility;Filter;Observer\n"
+            "61001.25;18.90;0.04;ROAD;GaiaSP/r;someone\n"
+            "61002.25;19.80;0.06;LCO 1m;g(ZTF);other\n"
+            "not a line\n")
+    s = Session(photometry=text)
+    assert bhtom.refresh(tmp_path, "AT2026abc", connector=con(s)) is None      # never sent: nothing asked
+    bhtom.send(store, "AT2026abc", connector=con(s))
+    rec = bhtom.refresh(tmp_path, "AT2026abc", connector=con(s))
+    assert [(p["facility"], p["band"], p["mag"]) for p in rec["photometry"]] == \
+        [("ROAD", "ps1::r", 18.9), ("LCO 1m", "ps1::g", 19.8)]
+    n = len(s.calls)
+    bhtom.refresh(tmp_path, "AT2026abc", max_age_h=6, connector=con(s))
+    assert len(s.calls) == n                                                # read a moment ago: not asked
+    kn = store.transients()[0]
+    assert not any(p["accepted"] for p in bhtom.reported(tmp_path, kn))
+    kn.photometry.append(PhotometryPoint(mjd=61001.25, band="ps1::r", mag=18.9, mag_err=0.04, survey="BHTOM ROAD"))
+    assert [p["accepted"] for p in bhtom.reported(tmp_path, kn)] == [True, False]
+
+
+def test_automatic_sends_only_what_becomes_a_candidate_after_it_is_switched_on(tmp_path):
+    store, s = store_with(tmp_path), Session()
+    store_with(tmp_path, "AT2026new")
+    old = {"id": "optical:AT2026abc", "optical": "AT2026abc", "candidate": True, "reasons": ["two types linked"]}
+    new = {"id": "optical:AT2026new", "optical": "AT2026new", "candidate": True, "reasons": []}
+    nothing = {"id": "gw:S1", "optical": None, "candidate": True}
+    assert bhtom.auto_send(store, [old, nothing], connector=con(s)) == [] and not s.calls   # the first look
+    assert bhtom.auto_send(store, [old, {**new, "candidate": False}], connector=con(s)) == []
+    out = bhtom.auto_send(store, [old, new, nothing], connector=con(s))
+    assert [r["optical"] for r in out] == ["AT2026new"] and out[0]["by"] == "automatic"
+    assert bhtom.stored(tmp_path, "AT2026abc") is None
+    assert bhtom.auto_send(store, [old, new], connector=con(s)) == [] and len(s.calls) == 2
+
+
+def test_nothing_without_a_token(tmp_path, monkeypatch):
+    monkeypatch.delenv("BHTOM_TOKEN", raising=False)
+    monkeypatch.setenv("RAVEN_KN_BHTOM_AUTO", "1")
+    assert not bhtom.configured() and not bhtom.automatic()
+    assert bhtom.auto_send(store_with(tmp_path), [{"id": "a", "optical": "AT2026abc", "candidate": True}]) == []
+    assert bhtom.refresh_all(tmp_path) == 0
+
+
+def test_service_sends_on_request_and_shows_the_record(tmp_path, monkeypatch):
+    import threading
+    import urllib.error
+    import urllib.request
+    from raven_kn.serve import make_server
+    store_with(tmp_path)
+    srv = make_server(tmp_path, "127.0.0.1", 0, token="pub-token")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def ask(path, method="GET", mine=None):
+        req = urllib.request.Request(base + path, method=method, data=b"{}" if method == "POST" else None,
+                                     headers={"Authorization": "Bearer pub-token",
+                                              **({"X-BHTOM-Token": mine} if mine else {})})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    used = []
+
+    def connector(token=None, **kw):
+        used.append(token)
+        return con_for(token)
+
+    real = bhtom.BHTOMConnector
+
+    def con_for(token):                    # a BHTOM that knows one account
+        class One(Session):
+            def post(self, url, json=None, timeout=None, headers=None):
+                if headers["Authorization"] != "Token secret":
+                    return Answer(401, text="Invalid token.")
+                return super().post(url, json, timeout, headers)
+        return real(token=token, url="https://bhtom.test", session=One())
+    try:
+        monkeypatch.setenv("BHTOM_TOKEN", "secret")                         # the machine has one
+        assert ask("/api/health")[1]["bhtom"] == {"configured": True, "automatic": False}
+        monkeypatch.setattr(bhtom, "BHTOMConnector", connector)
+        code, out = ask("/api/optical/AT2026abc/bhtom", "POST")
+        assert code == 403 and "your BHTOM token" in out["error"] and not used   # a reading token is not enough
+        assert ask("/api/optical/AT2026abc/bhtom", "POST", mine="wrong")[0] == 403    # BHTOM refuses it
+        assert ask("/api/optical/nothing/bhtom", "POST", mine="secret")[0] == 404
+        code, out = ask("/api/optical/AT2026abc/bhtom", "POST", mine="secret")
+        assert code == 200 and out["bhtom"]["status"] == "created" and out["bhtom"]["by"] == "person"
+        assert used == ["wrong", "secret", "secret"]                               # the sender's token, not the machine's
+        assert ask("/api/optical/AT2026abc")[1]["bhtom"]["target"] == "AT2026abc"
+        assert "secret" not in "".join(p.read_text() for p in tmp_path.rglob("*") if p.is_file())
+    finally:
+        srv.shutdown()
+        srv.server_close()

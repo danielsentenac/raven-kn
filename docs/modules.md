@@ -43,6 +43,7 @@ The package mirrors LVK RAVEN so that it can be merged into it later.
 | `raven-kn add OPTICAL.json --store DIR` | add an optical transient to the listener's store |
 | `raven-kn circular NUMBER... --store DIR` | read GCN Circulars from the archive into the store |
 | `raven-kn brokers [NAME ...] --store DIR` | what the alert brokers (Lasair, Fink, ALeRCE, ANTARES) have at the position of the optical transients: object, classification, proposed host |
+| `raven-kn bhtom send\|refresh\|show\|accept NAME --store DIR` | make an optical transient a target of the BHTOM network, read back the photometry it has, copy it into the transient (`BHTOM_TOKEN`) |
 | `raven-kn accept-photometry NAME --store DIR` | list the magnitudes reported in circulars about an optical transient; `--accept` copies them into its photometry |
 | `raven-kn serve --store DIR` | read-only HTTP service for the logbook application |
 | `raven-kn launcher --store DIR` | carry out the targeted searches asked for from the application |

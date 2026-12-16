@@ -33,6 +33,8 @@ says whether the service has one and whether the request carried it.
                                       spectroscopy, photometry, links (not verified)
 ``GET /api/subscription?email=``      what this address receives by mail
 ``POST /api/subscription``            ``{"email", "new", "updates"}``: set it (both false: stop)
+``POST /api/optical/<name>/bhtom``    make it a target of the BHTOM network (:mod:`raven_kn.bhtom`);
+                                      needs the sender's own BHTOM token in ``X-BHTOM-Token``
 ====================================  =========================================
 
 Step status: ``pending``, ``running``, ``done``, ``held``, ``warning``,
@@ -254,6 +256,16 @@ class Store:
     def optical(self, name: str) -> Optional[dict]:
         return _load(next((p for p in optical_files(self.root) if p.stem == name), self.root / "optical" / f"{name}.json"))
 
+    def bhtom(self, name: str, cand: Optional[dict] = None) -> Optional[dict]:
+        """The BHTOM record of a transient, its points marked ``accepted`` when
+        they are in its photometry."""
+        from . import bhtom
+        rec = bhtom.stored(self.root, name)
+        c = cand or self.optical(name)
+        if rec and c:
+            rec["photometry"] = bhtom.reported(self.root, c)
+        return rec
+
     def decision(self, name: str) -> Optional[dict]:
         return _load(self.root / "assess" / f"{name.replace(' ', '_')}_decision.json")
 
@@ -434,6 +446,8 @@ class Store:
                 "reported": facts,
                 # what the alert brokers have at its position (raven_kn.brokers), None: not asked yet
                 "brokers": _load(self.root / "brokers" / f"{_safe(name)}.json"),
+                # sent to the BHTOM network, and the photometry it gave back (raven_kn.bhtom), None: not sent
+                "bhtom": self.bhtom(name, c),
                 # targeted searches asked for from the application, with what became of them
                 "launches": launches(self.root, name),
                 "runs": runs, "hidden_runs": hidden, "steps": self.steps(name, allow_lvk, c),
@@ -716,6 +730,8 @@ class Store:
         sync = self.sync_time()
         count = lambda d, pat="*.json": sum(1 for _ in (self.root / d).glob(pat))   # noqa: E731
         return {"service": "raven-kn", "api": API_VERSION, "time": iso(utcnow()), "lvk": allow_lvk,
+                # sending an optical transient to the BHTOM network: possible, and done by the service itself
+                "bhtom": _bhtom_health(),
                 # who may start a targeted search: on the Virgo site with its own token
                 "targeted_search": {"virgo": virgo_search or {"configured": False, "granted": False}},
                 "listeners": listeners,
@@ -777,6 +793,11 @@ def _far(r: dict) -> Optional[float]:
 
 
 # --------------------------------------------------------------------------
+
+def _bhtom_health() -> dict:
+    from . import bhtom
+    return {"configured": bhtom.configured(), "automatic": bhtom.automatic()}
+
 
 def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
                  virgo_search_token: Optional[str] = None):
@@ -850,6 +871,27 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
                         lvk=bool(scope))})
                 except ValueError as e:
                     return self._json({"service": "raven-kn", "error": str(e)}, 400)
+            if len(p) == 4 and p[:2] == ["api", "optical"] and p[3] == "bhtom" \
+                    and not any(x in ("", ".", "..") or "/" in x or "\\" in x for x in p):
+                from . import bhtom
+                from .journal import Journal
+                # only a person who has a BHTOM account: their own token, in the header X-BHTOM-Token.
+                # It is used for this call and neither kept nor logged; the target is created under
+                # their account. The token of the machine is never lent to a request.
+                mine = (self.headers.get("X-BHTOM-Token") or "").strip()
+                if not mine or len(mine) > 200:
+                    return self._json({"service": "raven-kn", "error": "your BHTOM token is required to send a "
+                                       "transient to BHTOM (header X-BHTOM-Token)"}, 403)
+                try:
+                    f = next((f for f in store.followups(False) if f.get("optical") == p[2]), None)
+                    rec = bhtom.send(store, p[2], by="person", reasons=list((f or {}).get("reasons") or []),
+                                     connector=bhtom.BHTOMConnector(token=mine),
+                                     journal=Journal.for_store(store.root, "serve"))
+                except ValueError as e:
+                    return self._json({"service": "raven-kn", "error": str(e)}, 404)
+                if rec.get("status") == "error" and re.search(r"answered 40[13]\b", rec.get("note") or ""):
+                    return self._json({"service": "raven-kn", "error": "BHTOM refused this token"}, 403)
+                return self._json({"bhtom": rec})
             if len(p) != 4 or p[0] != "api" or p[1] != "optical" or p[3] != "search" \
                     or any(x in ("", ".", "..") or "/" in x or "\\" in x for x in p):
                 return self._json({"service": "raven-kn", "error": "not found"}, 404)

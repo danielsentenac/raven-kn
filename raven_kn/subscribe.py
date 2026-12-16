@@ -241,7 +241,12 @@ class CandidateWatch:
         seen, sent, n_changes = self._seen(), 0, 0
         subs = subscribers(self.store.root)
         for scope in ("public", "lvk") if self.lvk else ("public",):
-            now = snapshot(self.store.followups(scope == "lvk"))
+            fu = self.store.followups(scope == "lvk")
+            if scope == "public":                     # what goes to BHTOM is what the public sees
+                from . import bhtom
+                bhtom.auto_send(self.store, fu, journal=self.journal)
+                bhtom.refresh_all(self.store.root)
+            now = snapshot(fu)
             first = scope not in seen
             ch = [] if first else changes(seen[scope], now)
             seen[scope] = now
