@@ -186,7 +186,7 @@ whether BHTOM already follows it (asked by somebody else): a target found is ado
 without anything being sent. A transient is sent once, with its name, position, date of first detection, an importance
 (8 of 10; 10 with a GW alert), a cadence (1; a quarter with a GW alert) and the reasons that make it a
 candidate as the public sees them. The service gives with each transient an advice on sending it
-(`bhtom_advice`, shown beside the button): bright enough (20.5) and recent (5 days) at its last detection,
+(`bhtom_advice`, shown beside the button): bright enough (20.5) and recent (6 days, the window of the follow-ups) at its last detection,
 not classified as something else, within reach of a GW search, and a reason to follow it (a GW alert
 likely to involve a neutron star, a GRB or neutrino attached by a rule holding less than 1 % of the sky,
 a GRB redshift within reach, the kilonova test passed or a first sign of it). It is advice: a person

@@ -67,6 +67,7 @@ from typing import Any, Optional
 from urllib.parse import quote
 
 from .journal import _safe, _write_atomic, iso, journal_of, parse_iso, utcnow
+from .treatment.kilonova_evidence import FADE_D
 
 log = logging.getLogger("raven_kn.bhtom")
 
@@ -193,7 +194,7 @@ def band_of(flt: str) -> str:
 # --------------------------------------------------------------------------
 
 MAX_MAG = 20.5                   # fainter than this at its last detection: out of reach of most BHTOM telescopes
-MAX_AGE_D = 5.0                  # days since the last detection: a kilonova has faded
+MAX_AGE_D = FADE_D               # days since the last detection: a kilonova has faded (the window of the follow-ups)
 MAX_SKY_FRACTION = 0.01          # a link by position and time means something below this part of the sky
 MIN_RATE = 0.3                   # mag/day of fading or reddening: a first sign, before the test is passed
 
