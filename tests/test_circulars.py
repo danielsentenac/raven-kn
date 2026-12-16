@@ -161,6 +161,9 @@ def test_distance_gate(store):
     handle_circular(near_msg, store)
     f = next(f for f in Store(store.root).followups(False) if f["id"] == "grb:816089232")
     assert f["candidate"] and not f["too_far"]
+    from datetime import timedelta
+    from raven_kn.journal import parse_iso
+    assert parse_iso(f["current_until"]) - parse_iso(f["time"]) == timedelta(days=6)   # then in the archive
     assert f["reasons"][0].startswith("GRB 261111A: redshift 0.05 (GCN 99), luminosity distance 2")
     assert [e["level"] for e in read_events(store.root)[0] if e["kind"] == "grb_distance"] == ["info", "warning"]
 

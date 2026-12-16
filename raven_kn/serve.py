@@ -57,6 +57,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .circulars import summary as circular_summary
 from .journal import _safe, iso, parse_iso, read_events, sky_versions, utcnow
+from .treatment.kilonova_evidence import FADE_D
 from .listener import ATTACH_MAX_LEAD_DAYS, GRB_ERR_SCALE, NU_ERR_SCALE, optical_files
 
 log = logging.getLogger("raven_kn.serve")
@@ -96,6 +97,15 @@ def _age(t: Optional[str], now=None) -> Optional[float]:
 def _mjd_iso(mjd: float) -> str:
     from datetime import datetime, timedelta, timezone
     return iso(datetime(1858, 11, 17, tzinfo=timezone.utc) + timedelta(days=float(mjd)))
+
+
+def _after_days(t: Optional[str], days: float) -> Optional[str]:
+    """``t`` (ISO) plus ``days``, ISO; None when ``t`` is missing or unreadable."""
+    from datetime import timedelta
+    try:
+        return iso(parse_iso(t) + timedelta(days=days)) if t else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _gps_iso(gps: Optional[float]) -> Optional[str]:
@@ -750,6 +760,9 @@ class Store:
                         "notes": notes, "too_far": bool(notes),
                         # its optical transient is ready for a targeted search and none was asked for
                         "ready": ready,
+                        # until when a kilonova in it can still be seen fading (FADE_D after its
+                        # earliest alert); later it goes to the archive of the application
+                        "current_until": _after_days(members[0]["time"], FADE_D),
                         "steps": steps, "attention": attention})
         out.sort(key=lambda f: f["time"] or "", reverse=True)
         return out
@@ -1004,7 +1017,7 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
             if p == ["sky"]:
                 return self._json(store.sky())
             if p == ["followups"]:
-                return self._json({"followups": store.followups(lvk)})
+                return self._json({"followups": store.followups(lvk), "fade_days": FADE_D})
             if p == ["subscription"]:
                 from .subscribe import subscription
                 try:

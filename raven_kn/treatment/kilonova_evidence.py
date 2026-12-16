@@ -35,6 +35,10 @@ from typing import Optional
 import numpy as np
 
 # effective wavelength (micron) by band name, for colours
+FADE_D = 6.0    # days after the merger during which a kilonova can still be seen fading in the
+                # optical (AT2017gfo: about 5 magnitudes in r within a week); a follow-up older than
+                # this, counted from its earliest alert, is kept in the archive of the application
+
 _WAVELENGTH = {"u": 0.36, "B": 0.44, "g": 0.48, "c": 0.53, "V": 0.55, "r": 0.62, "R": 0.64,
                "o": 0.68, "w": 0.61, "i": 0.75, "I": 0.80, "z": 0.87, "y": 0.96, "Y": 1.03,
                "J": 1.25, "H": 1.65, "K": 2.2, "Ks": 2.15}
