@@ -244,7 +244,7 @@ class CandidateWatch:
             fu = self.store.followups(scope == "lvk")
             if scope == "public":                     # what goes to BHTOM is what the public sees
                 from . import bhtom
-                bhtom.look_all(self.store, fu, journal=self.journal)    # already followed there?
+                bhtom.look_all(self.store, self.store.optical_names(), journal=self.journal)   # already followed?
                 bhtom.auto_send(self.store, fu, journal=self.journal)
                 bhtom.refresh_all(self.store.root)
             now = snapshot(fu)

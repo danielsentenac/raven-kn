@@ -223,3 +223,20 @@ def test_looked_at_and_none_found_can_still_be_sent(tmp_path):
     rec = bhtom.send(store, "AT2026abc", connector=con(s))
     assert rec["status"] == "created" and rec["looked"]
     assert bhtom.look(store, "AT2026abc", connector=con(Session(fail=True)))["status"] == "created"
+
+
+def test_every_transient_of_the_store_is_looked_at_a_few_at_a_time(tmp_path, monkeypatch):
+    store = store_with(tmp_path, "A")
+    for n in ("B", "C"):
+        store_with(tmp_path, n)
+    s = Session(there=["Gaia26xyz"])
+    monkeypatch.setenv("BHTOM_TOKEN", "secret")
+    monkeypatch.setattr(bhtom, "BHTOMConnector", lambda *a, **k: real(token="secret", url="https://bhtom.test", session=s))
+    monkeypatch.setattr(bhtom, "LOOKS_PER_CHECK", 2)
+    assert bhtom.look_all(store, ["A", "B", "C"]) == 2 and len(s.calls) == 2       # two now
+    assert bhtom.look_all(store, ["A", "B", "C"]) == 1 and len(s.calls) == 3       # the third at the next look
+    assert bhtom.look_all(store, ["A", "B", "C"]) == 0 and len(s.calls) == 3       # all known
+    assert all(bhtom.stored(tmp_path, n)["by"] == "found" for n in "ABC")
+
+
+real = bhtom.BHTOMConnector

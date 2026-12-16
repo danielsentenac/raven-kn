@@ -12,7 +12,7 @@ of ``BHTOM-Team/bhtom2``); it has not been tried against the live service.
   target at that position (``/targets/getTargetList/``, cone search): one
   already there is adopted, not created twice. A transient is sent once.
 * **Look** (:func:`look`): BHTOM may already follow the object, asked by
-  somebody else. For the optical transient of every candidate the service
+  somebody else. For every optical transient of the store the service
   asks BHTOM, every 6 hours, for a target at its position; one found is
   adopted without anything being sent, and read back like the others.
 * **Read back** (:func:`refresh`): the photometry BHTOM has for the target
@@ -380,21 +380,30 @@ def look(store: Any, name: str, max_age_h: Optional[float] = None,
     return rec
 
 
-def look_all(store: Any, followups: list[dict], max_age_h: float = REFRESH_H, journal: Any = None) -> int:
-    """:func:`look` for the optical transient of every candidate, each at most
-    every ``max_age_h`` hours. Returns the number found there. Never raises."""
+LOOKS_PER_CHECK = 20             # BHTOM is asked about at most this many transients at one look of the service
+
+
+def look_all(store: Any, names: list[str], max_age_h: float = REFRESH_H, journal: Any = None) -> int:
+    """:func:`look` for every optical transient of the store (``names``), each
+    at most every ``max_age_h`` hours and at most :data:`LOOKS_PER_CHECK` at
+    one call: a large store is gone through over several looks of the
+    service. Returns the number found there. Never raises."""
     if not configured():
         return 0
-    n = 0
-    for f in followups:
-        if not (f.get("candidate") and f.get("optical")):
-            continue
+    n = asked = 0
+    for name in names:
         try:
-            before = (stored(store.root, f["optical"]) or {}).get("status")
-            after = look(store, f["optical"], max_age_h, journal=journal) or {}
-            n += after.get("status") == "adopted" and before != "adopted"
+            old = stored(store.root, name) or {}
+            if old.get("status") in ("created", "adopted"):
+                continue
+            if old.get("looked") and (utcnow() - parse_iso(old["looked"])).total_seconds() / 3600 < max_age_h:
+                continue
+            if asked >= LOOKS_PER_CHECK:
+                break
+            asked += 1
+            n += (look(store, name, journal=journal) or {}).get("status") == "adopted"
         except Exception:
-            log.exception("%s: BHTOM not looked at", f.get("optical"))
+            log.exception("%s: BHTOM not looked at", name)
     return n
 
 

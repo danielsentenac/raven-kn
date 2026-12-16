@@ -181,7 +181,9 @@ raven-kn brokers GRB261114A-OT --store kn_store/ --radius 5
 **BHTOM network** (`raven_kn/bhtom.py`): the optical transient of a candidate can be made a target of
 [BHTOM](https://bhtom.space), a network of telescopes that share a list of targets and calibrate what
 they observe. BHTOM is first asked for a target within 3 arcsec: one already there is adopted, not
-created twice. A transient is sent once, with its name, position, date of first detection, an importance
+created twice. The service also asks, every 6 hours and for every optical transient of the store,
+whether BHTOM already follows it (asked by somebody else): a target found is adopted and read back
+without anything being sent. A transient is sent once, with its name, position, date of first detection, an importance
 (8 of 10; 10 with a GW alert), a cadence (1; a quarter with a GW alert) and the reasons that make it a
 candidate as the public sees them. The service gives with each transient an advice on sending it
 (`bhtom_advice`, shown beside the button): bright enough (20.5) and recent (5 days) at its last detection,
