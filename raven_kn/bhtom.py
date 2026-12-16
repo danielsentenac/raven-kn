@@ -194,7 +194,7 @@ def band_of(flt: str) -> str:
 # --------------------------------------------------------------------------
 
 MAX_MAG = 20.5                   # fainter than this at its last detection: out of reach of most BHTOM telescopes
-MAX_AGE_D = FADE_D               # days since the last detection: a kilonova has faded (the window of the follow-ups)
+MAX_AGE_D = FADE_D               # days since the first alert: a kilonova has faded (the window of the follow-ups)
 MAX_SKY_FRACTION = 0.01          # a link by position and time means something below this part of the sky
 MIN_RATE = 0.3                   # mag/day of fading or reddening: a first sign, before the test is passed
 
@@ -226,9 +226,25 @@ def advise(kn: dict, decision: Optional[dict], followup: Optional[dict], now: Op
         age = (now - (datetime(1858, 11, 17, tzinfo=timezone.utc) + timedelta(days=float(last["mjd"])))).total_seconds() / 86400
         add("bright", "Bright enough", last["mag"] <= MAX_MAG,
             f"{last['mag']:.1f} at its last detection (limit {MAX_MAG:g})")
-        add("recent", "Recent", age <= MAX_AGE_D, f"last detected {age:.1f} days ago (limit {MAX_AGE_D:g})")
     else:
         add("bright", "Bright enough", False, "no detection")
+    # recent: counted from the first alert of its follow-up (the merger, at best), as the
+    # window of the follow-ups; from its first detection when it has no earlier alert
+    start, what = None, ""
+    if det:
+        start = datetime(1858, 11, 17, tzinfo=timezone.utc) + timedelta(days=float(det[0]["mjd"]))
+        what = "its first detection"
+    try:
+        alert = parse_iso(followup["time"]) if followup and followup.get("time") else None
+    except (TypeError, ValueError):
+        alert = None
+    if alert and (start is None or alert < start):
+        start = alert
+        what = f"the first alert of its follow-up ({followup.get('origin_name') or followup.get('origin') or 'alert'})"
+    if start:
+        age = (now - start).total_seconds() / 86400
+        add("recent", "Recent", age <= MAX_AGE_D, f"{age:.1f} days since {what} (limit {MAX_AGE_D:g})")
+    else:
         add("recent", "Recent", False, "no detection")
     cls = (kn.get("classification") or "").strip()
     add("class", "Not classified as something else", not cls or "kilonova" in cls.lower(),

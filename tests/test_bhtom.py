@@ -193,6 +193,13 @@ def test_advice_check_by_check():
     gw = {"members": [{"type": "gw", "name": "S250101a", "classification": {"BNS": 0.9}}]}
     a = bhtom.advise(kn, None, gw, now)
     assert a["send"] and "S250101a" in a["summary"] and (a["importance"], a["cadence"]) == (10.0, 0.25)
+    # recent from the first alert of its follow-up, not from its detections
+    early = {**gw, "time": "2025-11-14T12:00:00Z", "origin_name": "S250101a"}
+    a = bhtom.advise(kn, None, early, now)
+    assert not a["send"] and [c["detail"] for c in a["checks"] if c["key"] == "recent"] == \
+        ["8.0 days since the first alert of its follow-up (S250101a) (limit 6)"]
+    assert [c["detail"] for c in bhtom.advise(kn, None, None, now)["checks"] if c["key"] == "recent"] == \
+        ["1.0 days since its first detection (limit 6)"]
     wide = {"members": [{"type": "optical", "attached": [{"to": "grb:1", "sky_fraction": 0.2}]}]}
     near = {"members": [{"type": "optical", "attached": [{"to": "grb:1", "sky_fraction": 0.0001}]}]}
     assert not bhtom.advise(kn, None, wide, now)["send"] and bhtom.advise(kn, None, near, now)["send"]
