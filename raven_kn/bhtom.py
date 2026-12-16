@@ -17,7 +17,10 @@ of ``BHTOM-Team/bhtom2``); it has not been tried against the live service.
   adopted without anything being sent, and read back like the others.
 * **Read back** (:func:`refresh`): the photometry BHTOM has for the target
   (``/targets/download-photometry/``: MJD, magnitude, error, facility, filter,
-  observer). It is kept beside the transient as *reported* photometry;
+  observer). BHTOM also returns what the survey archives hold at the
+  position, years back (ATLAS, GALEX, WISE): points earlier than 3 days
+  before the first detection are marked ``archival`` and never accepted.
+  It is kept beside the transient as *reported* photometry;
   nothing enters the transient until a person accepts it (:func:`accept`,
   survey ``BHTOM <facility>``), as for the magnitudes read in GCN Circulars.
 
@@ -58,6 +61,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import quote
 
 from .journal import _safe, _write_atomic, iso, journal_of, parse_iso, utcnow
 
@@ -69,6 +73,7 @@ CADENCE = 1.0                    # as BHTOM counts it (days in its pages; not ch
 CLASSIFICATION = "Unknown"       # BHTOM has no kilonova class: it is said in the description
 RADIUS_ARCSEC = 3.0              # a BHTOM target nearer than this is the same object
 REFRESH_H = 6.0
+ARCHIVE_D = 3.0                 # BHTOM points earlier than this before the first detection: survey archives
 TIMEOUT_S = 30.0
 ACKNOWLEDGEMENT = ("The data was obtained via BHTOM (https://bhtom.space), which has received funding from the "
                    "European Union's Horizon 2020 research and innovation program under grant agreement "
@@ -166,12 +171,18 @@ def parse_photometry(text: str) -> list[dict]:
 
 
 def band_of(flt: str) -> str:
-    """Band of the pipeline for a BHTOM filter (``GaiaSP/g``, ``SDSS/r``,
-    ``g(ZTF)``, ``V``): the last letter that names a band."""
+    """Band of the pipeline for a BHTOM filter. BHTOM writes ``Survey(band)``
+    (``ATLAS(o)``, ``GaiaSP(g)``, ``WISE(W1)``): the band is what the brackets
+    hold; ATLAS cyan and orange are ``atlasc`` and ``atlaso``, the letters of
+    :func:`raven_kn.circulars.pipeline_band` their pipeline names, and
+    anything else is kept as BHTOM writes it."""
     from .circulars import pipeline_band
-    core = re.sub(r"\(.*?\)", "", flt).strip()
-    core = re.split(r"[/._ ]", core)[-1] if core else flt
-    return pipeline_band(core or flt)
+    m = re.match(r"\s*([^()]*)\(([^()]+)\)\s*$", flt)
+    survey, band = (m.group(1).strip(), m.group(2).strip()) if m else ("", flt.strip())
+    if survey.upper() == "ATLAS" and band in ("c", "o"):
+        return f"atlas{band}"
+    known = pipeline_band(band)
+    return known if known != band or len(band) <= 2 and band.isalpha() else flt.strip()
 
 
 # --------------------------------------------------------------------------
@@ -322,12 +333,12 @@ def send(store: Any, name: str, by: str = "person", reasons: Optional[list[str]]
            "importance": importance if importance is not None else _number("RAVEN_KN_BHTOM_IMPORTANCE", IMPORTANCE),
            "cadence": cadence if cadence is not None else _number("RAVEN_KN_BHTOM_CADENCE", CADENCE),
            "description": describe(name, reasons), "discovery_date": discovery,
-           "url": f"{con.url}/targets/{name}/", "photometry": (old or {}).get("photometry") or [],
+           "url": f"{con.url}/targets/{quote(name)}/", "photometry": (old or {}).get("photometry") or [],
            **({"looked": old["looked"]} if (old or {}).get("looked") else {})}
     try:
         there = con.find(kn["ra"], kn["dec"])
         if there:
-            rec.update(status="adopted", target=there, url=f"{con.url}/targets/{there}/")
+            rec.update(status="adopted", target=there, url=f"{con.url}/targets/{quote(there)}/")
         else:
             con.create(name, kn["ra"], kn["dec"], discovery, rec["description"], rec["importance"], rec["cadence"])
             rec["status"] = "created"
@@ -373,7 +384,7 @@ def look(store: Any, name: str, max_age_h: Optional[float] = None,
     if not there:
         return _keep(store.root, {**(rec or {"optical": name, "status": "none"}), "looked": now})
     rec = _keep(store.root, {"optical": name, "target": there, "ra": kn["ra"], "dec": kn["dec"], "by": "found",
-                             "time": now, "looked": now, "status": "adopted", "url": f"{con.url}/targets/{there}/",
+                             "time": now, "looked": now, "status": "adopted", "url": f"{con.url}/targets/{quote(there)}/",
                              "photometry": []})
     (journal or journal_of(store)).log("bhtom", f"{name}: BHTOM already follows it as {there}", optical=name,
                                        status="adopted", by="found", target=there)
@@ -453,7 +464,11 @@ def reported(root: str | Path, kn: Any) -> list[dict]:
     d = kn if isinstance(kn, dict) else kn.to_dict()
     rec = stored(root, d["name"]) or {}
     have = {(p.get("survey"), p.get("band"), round(float(p["mjd"]), 5)) for p in d.get("photometry") or []}
-    return [{**pt, "index": i, "accepted": (f"BHTOM {pt['facility']}", pt["band"], round(pt["mjd"], 5)) in have}
+    det = [float(p["mjd"]) for p in d.get("photometry") or [] if not p.get("upper_limit")]
+    since = min(det) - ARCHIVE_D if det else None
+    return [{**pt, "index": i, "accepted": (f"BHTOM {pt['facility']}", pt["band"], round(pt["mjd"], 5)) in have,
+             # BHTOM also gives what the survey archives hold at the position, years back: not a follow-up
+             "archival": since is not None and pt["mjd"] < since}
             for i, pt in enumerate(rec.get("photometry") or [])]
 
 
@@ -467,7 +482,7 @@ def accept(store: Any, name: str) -> list[dict]:
     kn = next((t for t in store.transients() if t.name == name), None)
     if kn is None:
         raise ValueError(f"no optical transient {name} in the store")
-    added = [pt for pt in reported(store.root, kn) if not pt["accepted"]]
+    added = [pt for pt in reported(store.root, kn) if not pt["accepted"] and not pt["archival"]]
     for pt in added:
         kn.photometry.append(PhotometryPoint(mjd=pt["mjd"], band=pt["band"], mag=pt["mag"], mag_err=pt["mag_err"],
                                              upper_limit=False, survey=f"BHTOM {pt['facility']}"))

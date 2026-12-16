@@ -78,22 +78,26 @@ def test_a_failure_is_recorded_and_can_be_sent_again(tmp_path):
 def test_photometry_read_back_and_marked_once_in_the_transient(tmp_path):
     store = store_with(tmp_path)
     text = ("MJD;Magnitude;Error;Facility;Filter;Observer\n"
-            "61001.25;18.90;0.04;ROAD;GaiaSP/r;someone\n"
-            "61002.25;19.80;0.06;LCO 1m;g(ZTF);other\n"
+            "61001.25;18.90;0.04;ROAD;GaiaSP(r);someone\n"
+            "61002.25;19.80;0.06;LCO 1m;GaiaSP(g);other\n"
+            "52896.14;17.10;0.03;ATLAS;ATLAS(o);\n"
             "not a line\n")
     s = Session(photometry=text)
     assert bhtom.refresh(tmp_path, "AT2026abc", connector=con(s)) is None      # never sent: nothing asked
     bhtom.send(store, "AT2026abc", connector=con(s))
     rec = bhtom.refresh(tmp_path, "AT2026abc", connector=con(s))
     assert [(p["facility"], p["band"], p["mag"]) for p in rec["photometry"]] == \
-        [("ROAD", "ps1::r", 18.9), ("LCO 1m", "ps1::g", 19.8)]
+        [("ATLAS", "atlaso", 17.1), ("ROAD", "ps1::r", 18.9), ("LCO 1m", "ps1::g", 19.8)]
+    assert [bhtom.band_of(f) for f in ("ATLAS(c)", "GALEX(NUV)", "WISE(W1)", "V", "SDSS(i)")] == \
+        ["atlasc", "GALEX(NUV)", "WISE(W1)", "V", "ps1::i"]
     n = len(s.calls)
     bhtom.refresh(tmp_path, "AT2026abc", max_age_h=6, connector=con(s))
     assert len(s.calls) == n                                                # read a moment ago: not asked
     kn = store.transients()[0]
     assert not any(p["accepted"] for p in bhtom.reported(tmp_path, kn))
+    assert [p["archival"] for p in bhtom.reported(tmp_path, kn)] == [True, False, False]   # 2003: a survey archive
     kn.photometry.append(PhotometryPoint(mjd=61001.25, band="ps1::r", mag=18.9, mag_err=0.04, survey="BHTOM ROAD"))
-    assert [p["accepted"] for p in bhtom.reported(tmp_path, kn)] == [True, False]
+    assert [p["accepted"] for p in bhtom.reported(tmp_path, kn)] == [False, True, False]
 
 
 def test_automatic_sends_only_what_becomes_a_candidate_after_it_is_switched_on(tmp_path):
@@ -203,7 +207,7 @@ def test_advice_check_by_check():
 
 def test_a_target_bhtom_already_follows_is_found_without_sending(tmp_path):
     store = store_with(tmp_path)
-    nothing, there = Session(), Session(there=["Gaia26xyz"], photometry="61001.25;18.90;0.04;ROAD;GaiaSP/r;someone\n")
+    nothing, there = Session(), Session(there=["Gaia26xyz"], photometry="61001.25;18.90;0.04;ROAD;GaiaSP(r);someone\n")
     rec = bhtom.look(store, "AT2026abc", connector=con(nothing))
     assert rec["status"] == "none" and rec["looked"] and [c[0] for c in nothing.calls] == ["getTargetList"]
     bhtom.look(store, "AT2026abc", max_age_h=6, connector=con(nothing))
