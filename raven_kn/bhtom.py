@@ -37,8 +37,11 @@ sending was switched on. The candidates already there at that moment are
 only recorded (``<store>/bhtom/auto.json``): they are sent by hand if wanted.
 
 What is sent is public to the BHTOM community: the name, the position, the
-date of the first detection, and the reasons that make the follow-up a
-candidate *as the public sees them* (never those of the LVK scope).
+date of the first detection, and a message to the observers
+(:func:`message`): what the pipeline knows about the transient (its
+photometry, the alerts it is linked to *as the public sees them*, never
+those of the LVK scope, its distance, where the kilonova test stands) and
+what is missing to decide, which is what an observation would bring.
 
 Settings of the machine, never written in the store or in the journal:
 ``BHTOM_TOKEN`` (personal token of a BHTOM account, used for the automatic
@@ -231,10 +234,13 @@ def advise(kn: dict, decision: Optional[dict], followup: Optional[dict], now: Op
         f"classified {cls}" if cls else "no spectroscopic classification")
     f = followup or {}
     worth = ((decision or {}).get("detectability") or {}).get("worth_search")
-    far = bool(f.get("too_far")) or worth is False
+    # without a distance the decision assumes one, and says out of reach: that is not a measurement
+    di = (decision or {}).get("distance_inclination") or {}
+    measured = bool(di.get("distance_informed")) or bool(kn.get("redshift")) or bool(kn.get("distance"))
+    far = bool(f.get("too_far")) or (worth is False and measured)
     add("reach", "Within reach of a GW search", not far,
-        ("its burst is too far" if f.get("too_far") else "the search decision says out of reach") if far
-        else ("the search decision says within reach" if worth else "no distance says otherwise"))
+        ("its burst is too far" if f.get("too_far") else "its distance puts it out of reach") if far
+        else ("its distance puts it within reach" if worth and measured else "no distance says otherwise"))
     why, gw = [], False
     for m in f.get("members") or []:
         if m.get("type") == "gw" and not m.get("retracted"):
@@ -262,7 +268,7 @@ def advise(kn: dict, decision: Optional[dict], followup: Optional[dict], now: Op
     send = all(c["ok"] for c in checks)
     no = [c["label"].lower() for c in checks if not c["ok"]]
     cadence = _number("RAVEN_KN_BHTOM_CADENCE", CADENCE)
-    return {"send": send, "checks": checks,
+    return {"send": send, "checks": checks, "message": message(kn, decision, followup),
             "summary": "Worth sending: " + "; ".join(why) + "." if send else "Not advised: not " + ", not ".join(
                 {"bright enough": "bright enough", "recent": "recent",
                  "not classified as something else": "unclassified",
@@ -305,16 +311,80 @@ def _transient(store: Any, name: str) -> dict:
     return d
 
 
-def describe(name: str, reasons: Optional[list[str]] = None) -> str:
-    text = "Kilonova candidate followed by RAVEN-KN (gravitational-wave search triggered by an EM counterpart)."
-    if reasons:
-        text += " " + "; ".join(reasons) + "."
-    return text[:500]
+MESSAGE_MAX = 1500               # characters of the description of a target
+
+
+def _day(mjd: float) -> str:
+    return (datetime(1858, 11, 17, tzinfo=timezone.utc) + timedelta(days=float(mjd))).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def message(kn: dict, decision: Optional[dict] = None, followup: Optional[dict] = None) -> str:
+    """What the BHTOM observers read with the target (its description): what
+    the pipeline knows about the transient, and what is missing to decide
+    whether it is a kilonova, which is what an observation would bring.
+    ``followup``: that of the public scope; nothing of the LVK scope is said."""
+    ev = (decision or {}).get("kilonova_evidence") or {}
+    di = (decision or {}).get("distance_inclination") or {}
+    det = sorted((p for p in kn.get("photometry") or [] if not p.get("upper_limit")), key=lambda p: p["mjd"])
+    known, missing = [], []
+    if det:
+        bands = sorted({str(p.get("band", "")).split("::")[-1] for p in det})
+        first, last = det[0], det[-1]
+        text = f"first detected {_day(first['mjd'])} at {first['mag']:.1f} ({str(first.get('band', '')).split('::')[-1]})"
+        if len(det) > 1:
+            text += (f", last {_day(last['mjd'])} at {last['mag']:.1f} ({str(last.get('band', '')).split('::')[-1]}), "
+                     f"{len(det)} detections in {', '.join(bands)}")
+        known.append(text)
+    else:
+        known.append("no photometry held by the pipeline, only the position")
+    for r in (followup or {}).get("reasons") or []:
+        known.append(r)
+    d = di.get("luminosity_distance_mpc") or {}
+    z = (kn.get("redshift") or {}).get("z")
+    has_distance = bool(d and di.get("distance_informed", True)) or z is not None
+    if d and di.get("distance_informed", True):
+        known.append(f"distance {d['median']:.0f} Mpc ({d['lower']:.0f} to {d['upper']:.0f})"
+                     + (f", z = {z:.4g}" if z is not None else ""))
+    elif z is not None:
+        known.append(f"z = {z:.4g}")
+    cls = (kn.get("classification") or "").strip()
+    if cls:
+        known.append(f"classified {cls}")
+    if ev.get("confirmed"):
+        known.append("passes the kilonova test (" + ", ".join(ev.get("by") or []) + ")")
+    else:
+        for k, word in (("max_decline_mag_per_day", "fades"), ("max_reddening_mag_per_day", "reddens")):
+            if ev.get(k) is not None:
+                known.append(f"{word} by {ev[k]:.2f} mag/day")
+        if ev.get("peak_abs_mag") is not None:
+            known.append(f"peak absolute magnitude {ev['peak_abs_mag']:.1f}")
+    # what an observation would bring
+    if not det:
+        missing.append("any detection with its magnitude")
+    if len(det) < 2 or int(ev.get("n_epochs") or 0) < 2:
+        missing.append("a second epoch at least 6 hours after the first, to measure the fading "
+                       "(a kilonova fades by 0.3 mag/day or more in its first days)")
+    elif ev.get("max_decline_mag_per_day") is None and not ev.get("confirmed"):
+        missing.append("more epochs in one band, to measure the fading")
+    if ev.get("max_reddening_mag_per_day") is None:
+        missing.append("a blue and a red band at the same epoch (g and i, or r and z), repeated, to measure "
+                       "the reddening")
+    if not has_distance:
+        missing.append("a host redshift: without a distance the absolute magnitude is unknown")
+    if not cls:
+        missing.append("a spectrum to classify it")
+    if ev.get("confirmed"):
+        missing.append("photometry in several bands until it has faded")
+    text = (f"RAVEN-KN (gravitational-wave search triggered by an EM counterpart) asks for a follow-up of "
+            f"{kn.get('name')}, a kilonova candidate. KNOWN: " + "; ".join(known) + ". MISSING: "
+            + "; ".join(missing) + ".")
+    return text if len(text) <= MESSAGE_MAX else text[:MESSAGE_MAX - 3] + "..."
 
 
 def send(store: Any, name: str, by: str = "person", reasons: Optional[list[str]] = None,
          connector: Optional[BHTOMConnector] = None, journal: Any = None,
-         importance: Optional[float] = None, cadence: Optional[float] = None) -> dict:
+         importance: Optional[float] = None, cadence: Optional[float] = None,
+         description: Optional[str] = None) -> dict:
     """Make the optical transient ``name`` a BHTOM target, once. Returns its
     record: ``status`` ``created`` (a new target), ``adopted`` (BHTOM had one
     at the position: ``target`` is its name there) or ``error`` (with
@@ -332,7 +402,9 @@ def send(store: Any, name: str, by: str = "person", reasons: Optional[list[str]]
     rec = {"optical": name, "target": name, "ra": kn["ra"], "dec": kn["dec"], "by": by, "time": iso(utcnow()),
            "importance": importance if importance is not None else _number("RAVEN_KN_BHTOM_IMPORTANCE", IMPORTANCE),
            "cadence": cadence if cadence is not None else _number("RAVEN_KN_BHTOM_CADENCE", CADENCE),
-           "description": describe(name, reasons), "discovery_date": discovery,
+           "description": description or message(
+               kn, store.decision(name) if hasattr(store, "decision") else None, {"reasons": reasons or []}),
+           "discovery_date": discovery,
            "url": f"{con.url}/targets/{quote(name)}/", "photometry": (old or {}).get("photometry") or [],
            **({"looked": old["looked"]} if (old or {}).get("looked") else {})}
     try:

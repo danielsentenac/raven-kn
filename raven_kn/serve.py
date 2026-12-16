@@ -911,6 +911,7 @@ def make_handler(store: Store, token: Optional[str], lvk_token: Optional[str],
                     adv = store.bhtom_advice(p[2]) or {}
                     rec = bhtom.send(store, p[2], by="person", reasons=list((f or {}).get("reasons") or []),
                                      importance=adv.get("importance"), cadence=adv.get("cadence"),
+                                     description=adv.get("message"),
                                      connector=bhtom.BHTOMConnector(token=mine),
                                      journal=Journal.for_store(store.root, "serve"))
                 except ValueError as e:

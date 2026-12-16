@@ -55,7 +55,8 @@ def test_sent_once_with_what_the_public_sees(tmp_path):
     assert body["name"] == "AT2026abc" and body["ra"] == 197.45 and body["classification"] == "Unknown"
     assert body["importance"] == bhtom.IMPORTANCE and body["cadence"] == bhtom.CADENCE
     assert body["discovery_date"].startswith("2025-11-21T12:00")          # the first detection, not the limit
-    assert "Kilonova candidate" in body["description"] and "light curve" in body["description"]
+    assert "kilonova candidate. KNOWN: first detected 2025-11-21 12:00 UTC at 18.2 (r)" in body["description"]
+    assert "optical transient confirmed as a kilonova (light curve)" in body["description"]
     assert "secret" not in json.dumps(bhtom.stored(tmp_path, "AT2026abc"))
     again = bhtom.send(store, "AT2026abc", connector=con(s))
     assert again["time"] == rec["time"] and len(s.calls) == 2              # not sent twice
@@ -199,9 +200,12 @@ def test_advice_check_by_check():
     for case, key in ((bhtom.advise(faint, fading, None, now), "bright"), (bhtom.advise(kn, fading, None, old), "recent"),
                       (bhtom.advise({**kn, "classification": "SN Ia"}, fading, None, now), "class"),
                       (bhtom.advise(kn, fading, {"too_far": True}, now), "reach"),
-                      (bhtom.advise(kn, {**fading, "detectability": {"worth_search": False}}, None, now), "reach")):
+                      (bhtom.advise({**kn, "redshift": {"z": 0.3}}, {**fading, "detectability": {"worth_search": False}},
+                                    None, now), "reach")):
         assert not case["send"] and [c["key"] for c in case["checks"] if not c["ok"]] == [key]
     assert bhtom.advise({**kn, "classification": "Kilonova"}, fading, None, now)["send"]
+    # out of reach only by an assumed distance: not held against it
+    assert bhtom.advise(kn, {**fading, "detectability": {"worth_search": False}}, None, now)["send"]
     assert [c["key"] for c in bhtom.advise({"name": "x"}, None, None, now)["checks"] if not c["ok"]] == ["bright", "recent", "reason"]
 
 
@@ -244,3 +248,25 @@ def test_every_transient_of_the_store_is_looked_at_a_few_at_a_time(tmp_path, mon
 
 
 real = bhtom.BHTOMConnector
+
+
+def test_message_says_what_is_known_and_what_is_missing():
+    one = {"name": "AT1", "photometry": [{"mjd": 61000.5, "mag": 18.2, "band": "ps1::r", "upper_limit": False}]}
+    m = bhtom.message(one, {"kilonova_evidence": {"confirmed": False, "n_epochs": 1}},
+                      {"reasons": ["GW alert in the merger-time window of the optical transient"]})
+    known, missing = m.split(" MISSING: ")
+    assert "first detected 2025-11-21 12:00 UTC at 18.2 (r)" in known and "GW alert in the merger-time window" in known
+    for need in ("a second epoch at least 6 hours", "a blue and a red band", "a host redshift", "a spectrum"):
+        assert need in missing
+    two = {**one, "redshift": {"z": 0.0098}, "classification": "Kilonova", "photometry": one["photometry"] + [
+        {"mjd": 61001.5, "mag": 19.0, "band": "ps1::r", "upper_limit": False}]}
+    ev = {"confirmed": True, "by": ["light curve"], "n_epochs": 2, "max_decline_mag_per_day": 0.8,
+          "max_reddening_mag_per_day": 0.4}
+    m = bhtom.message(two, {"kilonova_evidence": ev, "distance_inclination": {
+        "distance_informed": True, "luminosity_distance_mpc": {"median": 41.0, "lower": 38.0, "upper": 44.0}}})
+    assert "2 detections in r" in m and "distance 41 Mpc (38 to 44), z = 0.0098" in m and "passes the kilonova test" in m
+    assert m.split(" MISSING: ")[1] == "photometry in several bands until it has faded."
+    nothing = bhtom.message({"name": "GRB1-OT", "photometry": []})
+    assert "no photometry held by the pipeline" in nothing and "any detection with its magnitude" in nothing
+    assert len(bhtom.message({**one, "name": "x" * 3000})) == bhtom.MESSAGE_MAX
+    assert bhtom.advise(one, None, None)["message"] == bhtom.message(one, None, None)
